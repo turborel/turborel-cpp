@@ -101,7 +101,8 @@ struct conn_access;
 
 /// A connection, and the session it holds. One thread uses it at a time;
 /// a canceller of it cancels its statement from another. Every failure is
-/// thrown as turborel::error. Destroyed, it closes without Terminate.
+/// thrown as turborel::error. Destroyed, it rolls back a transaction open,
+/// then terminates, whatever SESSION.COMMIT_AT_END says.
 class TURBOREL_CPP_EXPORT connection {
 public:
   /// Given each Notice as it comes, as a failure of SQLCODE 0.
@@ -150,7 +151,9 @@ public:
   /// Moves the connection, closing the one this held.
   /// @return This.
   connection& operator=(connection&&) noexcept;
-  /// Closes the connection, if open, without Terminate.
+  /// Closes the connection, if open: a transaction open rolled back, then
+  /// Terminate, whatever SESSION.COMMIT_AT_END says; a ROLLBACK that fails
+  /// drops the connection, which the server rolls back. Nothing is thrown.
   ~connection();
 
   /// Whether the connection is lost: every call on it then fails.

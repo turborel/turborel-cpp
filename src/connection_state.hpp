@@ -17,14 +17,31 @@
 
 namespace turborel {
 
+namespace detail {
+
+/// Ends and frees a connection the program let go of: a transaction open
+/// rolled back, then Terminate, whatever SESSION.COMMIT_AT_END says, a
+/// ROLLBACK that fails dropping the connection, which the server rolls
+/// back; its notice handler, which the connection's state destroys first,
+/// cleared before. Nothing is thrown (R-RAII-2).
+/// @param conn The connection, never null, as its owner frees none.
+inline void close_and_free(trl_conn* conn) noexcept {
+  static_cast<void>(trl_conn_set_notice_handler(conn, nullptr, nullptr));
+  static_cast<void>(trl_conn_close(conn));
+  trl_conn_free(conn);
+}
+
+} // namespace detail
+
 /// What a connection holds. It does not move, so turborel-c's callbacks
 /// may keep its address as their context.
 struct connection::state {
   /// The program's stream, of a connection opened over one; declared
   /// first, so it outlives the connection, which closes it as it is freed.
   std::unique_ptr<byte_stream> stream;
-  /// The connection.
-  detail::owner<trl_conn, trl_conn_free> conn;
+  /// The connection, closed as a transaction open is rolled back before
+  /// it is freed (detail::close_and_free).
+  detail::owner<trl_conn, detail::close_and_free> conn;
   /// The program's notice handler, if it set one.
   notice_handler handler;
   /// What the handler threw, thrown again once turborel-c's call returns.

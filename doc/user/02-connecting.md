@@ -47,8 +47,9 @@ The user is an identifier, so `ann` is ANN. Every failure is thrown as a
 `turborel::error`, a `std::runtime_error` whose `what()` reads as
 Turborel's own client writes a failure; [Errors and
 Diagnostics](10-errors.md) tells what else it holds. A connection
-destroyed closes, as a program that ends does; `terminate()` ends the
-session first, its transaction as the session says.
+destroyed closes, rolling back a transaction it has open first, whatever
+the session says; `terminate()` ends the session, its transaction as the
+session says.
 
 ## By a URI
 
@@ -311,7 +312,9 @@ told them.
 `terminate()` ends the session: its transaction is committed or rolled
 back as SESSION.COMMIT_AT_END says, a commit that fails gives its
 failure, and the server closes. The connection is lost after, every
-call on it failing.
+call on it failing. A connection destroyed with a transaction open, as
+one an exception leaves behind, rolls it back first, then terminates,
+so what it did not commit is never committed by its end.
 
 A statement runs until it completes, unless it is cancelled from
 another thread by a `turborel::canceller`, which `make_canceller()`

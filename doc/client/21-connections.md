@@ -295,8 +295,10 @@ waits as its maker set it. `open(uri)` connects as a URI says, with the
 rest of the settings ([Settings](26-settings.md)).
 
 A connection is used by one thread at a time; a canceller of it cancels
-from another. It is moved, not copied; destroyed, it closes without
-Terminate. `lost()` says whether it is lost, every call on it then
+from another. It is moved, not copied; destroyed, it rolls back a
+transaction open by ROLLBACK, then ends by Terminate, whatever
+SESSION.COMMIT_AT_END says, a ROLLBACK that fails dropping the
+connection, which the server rolls back, nothing thrown. `lost()` says whether it is lost, every call on it then
 failing.
 
 `granted` says whether the server granted a capability, or gives all it

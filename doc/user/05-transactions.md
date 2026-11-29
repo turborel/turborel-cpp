@@ -69,7 +69,8 @@ until its last row's fetch or its close ends it, with `fetch-ends`.
 
 As a session ends by `terminate()`, its transaction is committed or
 rolled back as the session setting SESSION.COMMIT_AT_END says, ON by
-default; a commit that fails gives its failure.
+default; a commit that fails gives its failure. A connection destroyed
+with a transaction open rolls it back, whatever the setting says.
 
 ## The session
 

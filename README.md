@@ -21,7 +21,7 @@ system. It connects a C++ program to a Turborel server,
 protocol](https://github.com/turborel/turborel/blob/main/doc/client/05-protocol.md),
 version 1, which it speaks through turborel-c, the C driver it wraps, with no protocol code of its own.
 
-Its standard interface is RAII C++20 over turborel-c: owners that close what they hold, failures thrown as exceptions, a query's rows as a range, datetimes in `std::chrono`. Beneath it is a low-level
+Its standard interface is RAII C++20 over turborel-c: owners that close what they hold, a connection let go of rolling back what it left open, failures thrown as exceptions, a query's rows as a range, datetimes in `std::chrono`. Beneath it is a low-level
 client built to do all that Turborel's own client library,
 turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS,
 SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, prepared statements and cursors,

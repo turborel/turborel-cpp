@@ -213,6 +213,40 @@ TEST_CASE("a statement is cancelled from another thread") {
   CHECK(failed_again == "-920 TB920");
 }
 
+/// Verifies: [CLIENT Connecting] A connection let go of with a transaction
+/// open rolls it back first, then terminates, whatever
+/// SESSION.COMMIT_AT_END says: another connection finds nothing of it
+/// committed, under the setting's default of ON and set ON; one with no
+/// transaction open, or already lost, goes quietly [PROTOCOL Terminate 'X'].
+TEST_CASE("a connection let go of rolls its transaction back") {
+  LIVE_OR_SKIP();
+  turborel::connection reader = test::live::trusted();
+  static_cast<void>(reader.query("CREATE TABLE TL (ID INTEGER)"));
+  static_cast<void>(reader.query("COMMIT"));
+  {
+    turborel::connection conn = test::live::trusted();
+    static_cast<void>(conn.query("INSERT INTO TL VALUES (1)"));
+    CHECK(conn.in_transaction());
+  }
+  {
+    turborel::connection conn = test::live::trusted();
+    static_cast<void>(conn.query("SET SESSION.COMMIT_AT_END = 'ON'"));
+    static_cast<void>(conn.query("INSERT INTO TL VALUES (2)"));
+  }
+  {
+    turborel::connection conn = test::live::trusted();
+    static_cast<void>(conn.query("VALUES 1"));
+    static_cast<void>(conn.query("COMMIT"));
+  }
+  {
+    turborel::connection conn = test::live::trusted();
+    static_cast<void>(conn.query("INSERT INTO TL VALUES (3)"));
+    conn.terminate();
+  }
+  CHECK(reader.query("SELECT ID FROM TL").size() == 1);
+  CHECK(reader.query("SELECT ID FROM TL").at(0).get<std::int64_t>(0) == 3);
+}
+
 /// Verifies: [PROTOCOL Terminate 'X'] Terminate ends the session, its
 /// transaction committed as SESSION.COMMIT_AT_END says; a commit that fails
 /// gives its failure (40002), a Notice before it read past [CLIENT
