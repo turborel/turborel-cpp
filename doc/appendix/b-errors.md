@@ -54,8 +54,8 @@ wraps, raises it:
 | 02000 | 100 | a query that returned no row |
 | 08001 | -919 | the SQL-agent's CONNECT of a server not reached |
 | 08003 | -919 | the debugger's attach to an ID of no connection the user may see |
-| 08004 | -919 | a server that refused the connection, as of another protocol version; the SQL-agent's CONNECT a connector failed |
-| 08006 | -919 | the server ending the connection |
+| 08004 | -919 | a server that refused the connection, as of another protocol version, or a login while the database reopens, to connect again; the SQL-agent's CONNECT a connector failed |
+| 08006 | -919 | the server ending the connection, as a session of an earlier run of the service |
 | 0F001 | -301 | a locator no longer valid, freed or past its transaction |
 | 22021 | -301 | a character large object's octets that are not UTF-8, refused by the Append that sends them, or ending within a character where it is used |
 | 2200W | -301 | an XML value with no serialization, as an attribute standing alone, fetched |
