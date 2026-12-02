@@ -94,6 +94,31 @@ TEST_CASE("a statement gives its rows or its completion") {
   CHECK(sqlstate_of([&conn] { static_cast<void>(conn.query("VALUES 1" + std::string(38, '0'))); }) == "42000");
 }
 
+/// Verifies: [CLIENT Running statements] EXPLAIN and EXPLAIN ANALYZE, of a
+/// query and of a data change, run by query() and by query_with() of no
+/// values, both by Query, give the plan's rows, the data change's done; an
+/// EXPLAIN prepared is refused, SQLSTATE 42000, as the server refuses it
+/// [PROTOCOL Query 'Q'] [PROTOCOL Prepare 'P'].
+TEST_CASE("EXPLAIN runs by the query path of no parameters") {
+  LIVE_OR_SKIP();
+  turborel::connection conn = test::live::trusted();
+  table(conn, "SX", "ID INTEGER, N INTEGER");
+  static_cast<void>(conn.query("INSERT INTO SX VALUES (1, 10), (2, 20)"));
+  static_cast<void>(conn.query("COMMIT"));
+  const turborel::result plan = conn.query("EXPLAIN SELECT ID FROM SX WHERE N > 5");
+  CHECK(plan.has_rows());
+  CHECK_FALSE(plan.empty());
+  const turborel::result ran = conn.query_with("EXPLAIN ANALYZE SELECT ID FROM SX", turborel::params{});
+  CHECK(ran.has_rows());
+  CHECK_FALSE(ran.empty());
+  const turborel::result changed = conn.query("EXPLAIN ANALYZE UPDATE SX SET N = N + 1");
+  CHECK(changed.has_rows());
+  CHECK_FALSE(changed.empty());
+  static_cast<void>(conn.query("COMMIT"));
+  CHECK(conn.query("SELECT N FROM SX WHERE ID = 1").at(0).get<std::int64_t>(0) == 11);
+  CHECK(sqlstate_of([&conn] { static_cast<void>(conn.prepare("EXPLAIN SELECT ID FROM SX")); }) == "42000");
+}
+
 /// Verifies: [CLIENT Running statements] A query's rows come to a handler a
 /// batch at a time, as they come; what the handler throws is thrown once
 /// the statement's replies are read [PROTOCOL Rows 'B'].
