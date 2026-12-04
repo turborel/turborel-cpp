@@ -142,10 +142,13 @@ TEST_CASE("a refusal not to be retried, or before Hello, is given whole") {
         "the database is held for maintenance");
   auto [conn, stream] = test::open_scripted(test::joined({test::ready({}), held}));
   CHECK(failure_of([&conn] { static_cast<void>(conn.query("VALUES 1")); }) == "-919 08T01");
-  const test::sockets::silent_server full{error_frame(-919, "08004", "too many connections")};
-  turborel::mechanism trust = turborel::mechanism::trust();
-  const turborel::target refusing = turborel::target::tcp("127.0.0.1", full.port());
-  CHECK(failure_of([&] { static_cast<void>(turborel::connection::connect(refusing, "ann", trust)); }) == "-919 08004");
+  if (test::sockets::available()) {
+    const test::sockets::silent_server full{error_frame(-919, "08004", "too many connections")};
+    turborel::mechanism trust = turborel::mechanism::trust();
+    const turborel::target refusing = turborel::target::tcp("127.0.0.1", full.port());
+    CHECK(failure_of([&] { static_cast<void>(turborel::connection::connect(refusing, "ann", trust)); }) ==
+          "-919 08004");
+  }
   const test::bytes passed_over =
       test::writer{}.text("01T03").text("the default role AUDITOR was passed over").frame('N');
   auto [noticed, told] =
