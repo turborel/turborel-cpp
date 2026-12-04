@@ -18,11 +18,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <initializer_list>
+#include <memory>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -309,4 +312,88 @@ TEST_CASE("the database and the role come by URI, setting and environment") {
       });
   CHECK(from_environment.get("database") == "SALES");
   CHECK(from_environment.get("role") == "CLERK");
+}
+
+namespace {
+
+/// What `stream` reads until its end, or until it fails.
+test::bytes read_to_end(turborel::byte_stream& stream) {
+  test::bytes read;
+  std::array<std::byte, 4096> chunk{};
+  for (;;) {
+    const std::optional<std::size_t> got = stream.read(chunk);
+    if (!got || *got == 0) {
+      return read;
+    }
+    const std::span<const std::byte> came = std::span{chunk}.first(*got);
+    read.insert(read.end(), came.begin(), came.end());
+  }
+}
+
+/// Reads frames from `stream` until a whole one of `kind` has come;
+/// whether it did before the end.
+bool read_until(turborel::byte_stream& stream, char kind) {
+  test::bytes held;
+  std::array<std::byte, 4096> chunk{};
+  for (;;) {
+    while (held.size() >= 5) {
+      std::uint32_t length = 0;
+      for (std::size_t i = 0; i < 4; ++i) {
+        length |= static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(held.at(1 + i))) << (8U * i);
+      }
+      if (held.size() < 5 + std::size_t{length}) {
+        break;
+      }
+      if (static_cast<char>(held.front()) == kind) {
+        return true;
+      }
+      held.erase(held.begin(), held.begin() + static_cast<std::ptrdiff_t>(5 + std::size_t{length}));
+    }
+    const std::optional<std::size_t> got = stream.read(chunk);
+    if (!got || *got == 0) {
+      return false;
+    }
+    const std::span<const std::byte> came = std::span{chunk}.first(*got);
+    held.insert(held.end(), came.begin(), came.end());
+  }
+}
+
+} // namespace
+
+/// Verifies: [PROTOCOL The end of a connection] Terminate with requests
+/// pipelined behind it: the server ends the session at the Terminate and
+/// answers none after it, so what is read after it is the end of the
+/// stream alone, the Terminate not failing. The driver's API sends nothing
+/// behind a Terminate, so the test writes the frames itself, Hello then
+/// Terminate and two Queries in one write [PROTOCOL Terminate 'X'].
+TEST_CASE("requests pipelined behind a Terminate are not answered") {
+  LIVE_OR_SKIP();
+  if (!test::sockets::available()) {
+    SKIP("no sockets of the test's own on this platform");
+  }
+  const std::unique_ptr<turborel::byte_stream> raw = test::sockets::tcp(test::live::port);
+  REQUIRE(raw != nullptr);
+  const test::bytes& hello = test::frame("hello-ping");
+  REQUIRE(raw->write(hello) == hello.size());
+  REQUIRE(read_until(*raw, 'R'));
+  const test::bytes behind = test::joined({test::frame("terminate"), test::frame("query"), test::frame("query")});
+  REQUIRE(raw->write(behind) == behind.size());
+  CHECK(read_to_end(*raw).empty());
+  raw->close();
+}
+
+/// Verifies: [PROTOCOL The end of a connection] A server that takes TCP
+/// over TLS alone refuses a client in the clear before Hello with one
+/// Error, which the driver reads before the end of the stream and gives,
+/// SQLSTATE 08004 [PROTOCOL A refusal before Hello].
+TEST_CASE("a server of TLS alone refuses a client in the clear") {
+  CERTIFIED_OR_SKIP();
+  const std::optional<std::uint16_t> port = test::live::tls_alone_port();
+  if (!port) {
+    SKIP("no server taking TLS alone could be started");
+  }
+  turborel::mechanism trust = turborel::mechanism::trust();
+  const turborel::target clear = turborel::target::tcp("127.0.0.1", *port);
+  CHECK(failure_of([&] { static_cast<void>(turborel::connection::connect(clear, "ann", trust)); }).ends_with("08004"));
+  CHECK_FALSE(message_of([&] { static_cast<void>(turborel::connection::connect(clear, "ann", trust)); }).empty());
 }

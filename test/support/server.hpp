@@ -16,6 +16,7 @@
 #include <turborel/connection.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace test::live {
@@ -64,6 +65,11 @@ turborel::target tcp();
 /// @param name The user, as an identifier.
 /// @param secret Its password.
 void user(const std::string& name, const std::string& secret);
+
+/// The port of a second server of the run, started the first time a test
+/// asks, that takes TCP over TLS alone (SERVER.TLS=REQUIRED).
+/// @return Its port; none where no server runs or no certificates were made.
+std::optional<std::uint16_t> tls_alone_port();
 
 /// A statement run once on the server, by the database's owner, and
 /// committed: a setting or a grant a test needs, made the first time any

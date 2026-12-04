@@ -13,9 +13,11 @@
 
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -26,8 +28,10 @@
 #ifndef _WIN32
 #include <csignal>
 #include <fcntl.h>
+#include <netinet/in.h>
 #include <signal.h> // NOLINT(modernize-deprecated-headers): POSIX's kill, which <csignal> does not declare.
 #include <spawn.h>
+#include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -47,10 +51,16 @@ constexpr std::chrono::milliseconds poll_every{50};
 /// See above: twenty seconds in all.
 constexpr int polls = 400;
 
-/// The server of the run, started once.
+/// A server of the run, started once: the live tests' own on the
+/// driver's port, or one taking TCP over TLS alone on a free port.
 class server {
 public:
+  /// Starts the live tests' own server.
   server() { start(); }
+  /// Starts a server on `port`, taking TCP over TLS alone if `tls_alone`.
+  /// @param port Its port.
+  /// @param tls_alone Whether it takes TCP over TLS alone.
+  server(std::uint16_t port, bool tls_alone) : port_{port}, tls_alone_{tls_alone} { start(); }
   server(const server&) = delete;
   server(server&&) = delete;
   server& operator=(const server&) = delete;
@@ -67,6 +77,7 @@ public:
   [[nodiscard]] const std::string& why_not() const noexcept { return why_; }
   [[nodiscard]] bool certified() const noexcept { return certified_; }
   [[nodiscard]] const std::filesystem::path& dir() const noexcept { return dir_; }
+  [[nodiscard]] std::uint16_t port() const noexcept { return port_; }
 
   /// Makes a user once, by the database's owner.
   void user(const std::string& name, const std::string& secret) {
@@ -95,16 +106,23 @@ private:
   void await(const std::string& at);
   /// The command that runs the server `named`, in the directory `at`,
   /// with TLS if `certified`.
-  static std::vector<std::string> command(const char* named, const std::string& at, bool certified);
-  [[nodiscard]] static bool listening();
+  [[nodiscard]] std::vector<std::string> command(const char* named, const std::string& at, bool certified) const;
+  /// Whether it listens: a login by trust succeeds, or, of a server taking
+  /// TLS alone, is refused for being in the clear.
+  [[nodiscard]] bool listening() const;
 
   /// Gives the owner its schema, where the tests make their tables.
-  static void give_schema() {
+  void give_schema() const {
+    if (tls_alone_) {
+      return;
+    }
     turborel::connection conn = trusted();
     static_cast<void>(conn.query("CREATE SCHEMA AUTHORIZATION ANN"));
     static_cast<void>(conn.query("COMMIT"));
   }
 
+  std::uint16_t port_{test::live::port};
+  bool tls_alone_{};
   std::filesystem::path dir_;
   std::string why_;
   long pid_{};
@@ -165,9 +183,14 @@ void server::start() {
     why_ = "TURBOREL_CPP_TEST_SERVER names no server, so the live tests are skipped";
     return;
   }
-  dir_ = std::filesystem::path{TURBOREL_CPP_LIVE_DIR} / ("run-" + std::to_string(getpid()));
+  dir_ =
+      std::filesystem::path{TURBOREL_CPP_LIVE_DIR} / ("run-" + std::to_string(getpid()) + "-" + std::to_string(port_));
   std::filesystem::create_directories(dir_);
   certified_ = make_certificates(dir_.string());
+  if (tls_alone_ && !certified_) {
+    why_ = "no OpenSSL made the run's certificates, so no server takes TLS alone";
+    return;
+  }
   const std::string at = dir_.string() + "/";
   int input = -1;
   pid_ = spawn(command(named, at, certified_), at + "server.log", input);
@@ -206,14 +229,14 @@ void server::await(const std::string& at) {
   why_ = "the server did not listen in time";
 }
 
-std::vector<std::string> server::command(const char* named, const std::string& at, bool certified) {
+std::vector<std::string> server::command(const char* named, const std::string& at, bool certified) const {
   std::vector<std::string> words = words_of(named);
   for (const std::string& word : {std::string{"--memory"}, std::string{"--owner"}, std::string{owner}}) {
     words.push_back(word);
   }
   std::vector<std::string> settings{
       "SERVER.HOST=127.0.0.1",
-      "SERVER.PORT=" + std::to_string(port),
+      "SERVER.PORT=" + std::to_string(port_),
       "SERVER.SOCKET=" + at + "turborel.sock",
       "SERVER.TRUST_LOCAL=ON",
       "SERVER.LOGIN_DELAY_MS=0",
@@ -221,7 +244,7 @@ std::vector<std::string> server::command(const char* named, const std::string& a
   };
   if (certified) {
     for (const std::string& tls : {
-             std::string{"SERVER.TLS=ON"},
+             std::string{tls_alone_ ? "SERVER.TLS=REQUIRED" : "SERVER.TLS=ON"},
              "SERVER.TLS_CERTIFICATE=" + at + "server.pem",
              "SERVER.TLS_KEY=" + at + "server.key",
              "SERVER.TLS_CLIENT_CA=" + at + "ca.pem",
@@ -277,14 +300,14 @@ void server::stop() noexcept {}
 
 #endif
 
-bool server::listening() {
+bool server::listening() const {
   try {
     turborel::mechanism trust = turborel::mechanism::trust();
-    turborel::connection probe = turborel::connection::connect(turborel::target::tcp("127.0.0.1", port), owner, trust);
+    turborel::connection probe = turborel::connection::connect(turborel::target::tcp("127.0.0.1", port_), owner, trust);
     probe.terminate();
     return true;
-  } catch (const turborel::error&) {
-    return false;
+  } catch (const turborel::error& e) {
+    return tls_alone_ && e.sqlstate() == "08004";
   }
 }
 
@@ -294,9 +317,52 @@ server& the_server() {
   return started;
 }
 
+#ifndef _WIN32
+
+/// A port of 127.0.0.1 nothing listens on now, as the system gives one.
+std::uint16_t free_port() {
+  const int probe = ::socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in address{};
+  address.sin_family = AF_INET;
+  address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  socklen_t length = sizeof address;
+  std::uint16_t found = 0;
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the sockets API takes its address as a sockaddr.
+  auto* as_socket = reinterpret_cast<sockaddr*>(&address);
+  if (probe >= 0 && ::bind(probe, as_socket, sizeof address) == 0 && ::getsockname(probe, as_socket, &length) == 0) {
+    found = ntohs(address.sin_port);
+  }
+  if (probe >= 0) {
+    ::close(probe);
+  }
+  return found;
+}
+
+#else
+
+/// No port: no turboreld runs on Windows.
+std::uint16_t free_port() { return 0; }
+
+#endif
+
+/// The server of the run that takes TCP over TLS alone, started once, when
+/// a test first asks.
+server& the_tls_alone_server() {
+  static server started{free_port(), true};
+  return started;
+}
+
 } // namespace
 
 bool running() { return the_server().running(); }
+
+std::optional<std::uint16_t> tls_alone_port() {
+  if (!the_server().running() || !the_server().certified()) {
+    return std::nullopt;
+  }
+  const server& alone = the_tls_alone_server();
+  return alone.running() ? std::optional<std::uint16_t>{alone.port()} : std::nullopt;
+}
 
 std::string why_not() { return the_server().why_not(); }
 

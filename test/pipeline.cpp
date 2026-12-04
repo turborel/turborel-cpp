@@ -177,6 +177,8 @@ TEST_CASE("a pipeline whose session the server ends gives the server's Error") {
     CHECK(e.sqlstate() == "08006");
     CHECK(e.message() == "the server's operator ended the connection");
   }
+  CHECK(piped.outcome(1) != turborel::piped::done);
+  CHECK(piped.outcome(2) != turborel::piped::done);
   CHECK(conn.lost());
 }
 
