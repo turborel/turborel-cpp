@@ -108,9 +108,11 @@ or in a random order of `load_balance=random`, at each address it
 resolves to, one not reached, refusing the user or not of the `target`
 role passed for the next; TLS as `tls_mode` says, connecting again over
 plain TCP after a failed handshake of `prefer`; a password proved by
-SCRAM, else the certificate named presented, else trust. Every
-connection one `settings` makes shares one SCRAM key cache, whose
-lookups `key_cache_lookups` gives.
+SCRAM, else the certificate named presented, else trust. A round that
+kept none, one host refusing with SQLSTATE 08T02, is made again after
+waits that double, all within `connect_timeout`, none of 0; 08T01 ends
+it at once. Every connection one `settings` makes shares one SCRAM key
+cache, whose lookups `key_cache_lookups` gives.
 
 ### ERRORS
 

@@ -168,6 +168,38 @@ refusing_server::~refusing_server() {
   answering_.join();
 }
 
+reopening_server::reopening_server(int refusals, test::bytes refusal, test::bytes answer)
+    : listener_{listening(8, port_)} {
+  serving_ = std::thread{[this, refusals, refusal = std::move(refusal), answer = std::move(answer)] {
+    for (int n = 0;; ++n) {
+      const int client = ::accept(listener_, nullptr, nullptr);
+      if (client < 0) {
+        return;
+      }
+      ++accepted_;
+      if (n < refusals) {
+        static_cast<void>(::send(client, refusal.data(), refusal.size(), 0));
+        end_as_the_server_does(client);
+        continue;
+      }
+      std::array<std::byte, 4096> heard{};
+      static_cast<void>(::recv(client, heard.data(), heard.size(), 0));
+      static_cast<void>(::send(client, answer.data(), answer.size(), 0));
+      // The client's next request, its Terminate as it is let go of, ends
+      // the connection as the server ends every one.
+      static_cast<void>(::recv(client, heard.data(), heard.size(), 0));
+      end_as_the_server_does(client);
+      return;
+    }
+  }};
+}
+
+reopening_server::~reopening_server() {
+  ::shutdown(listener_, SHUT_RDWR);
+  ::close(listener_);
+  serving_.join();
+}
+
 silent_server::silent_server(test::bytes reply) : listener_{listening(1, port_)} {
   answering_ = std::thread{[this, reply = std::move(reply)] {
     accepted_ = ::accept(listener_, nullptr, nullptr);
@@ -466,6 +498,14 @@ tls12_proxy::tls12_proxy(std::uint16_t upstream, const std::string& chain, const
 }
 
 tls12_proxy::~tls12_proxy() = default;
+
+reopening_server::reopening_server(int refusals, test::bytes refusal, test::bytes answer) : listener_{-1} {
+  static_cast<void>(refusals);
+  static_cast<void>(refusal);
+  static_cast<void>(answer);
+}
+
+reopening_server::~reopening_server() = default;
 
 refusing_server::refusing_server(test::bytes reply) : listener_{-1} { static_cast<void>(reply); }
 

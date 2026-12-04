@@ -12,6 +12,7 @@
 
 #include <turborel/connection.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -105,6 +106,38 @@ private:
   std::uint16_t port_{};
   int listener_;
   std::thread answering_;
+};
+
+/// A server of the test's own on a free port of 127.0.0.1 that refuses
+/// its first `refusals` connections, each with `refusal` and ended as the
+/// server ends every one, then answers the next with `answer` after
+/// reading what it sends, and ends it so at the client's next request.
+class reopening_server {
+public:
+  /// Listens, and serves in a thread of its own.
+  /// @param refusals How many connections it refuses.
+  /// @param refusal The Error it refuses each with.
+  /// @param answer What it answers the next with, as a Ready.
+  reopening_server(int refusals, test::bytes refusal, test::bytes answer);
+  reopening_server(const reopening_server&) = delete;
+  reopening_server(reopening_server&&) = delete;
+  reopening_server& operator=(const reopening_server&) = delete;
+  reopening_server& operator=(reopening_server&&) = delete;
+  /// Stops listening and waits for the thread.
+  ~reopening_server();
+
+  /// The port it listens on.
+  /// @return The port.
+  [[nodiscard]] std::uint16_t port() const noexcept { return port_; }
+  /// How many connections it has taken so far.
+  /// @return The count.
+  [[nodiscard]] int accepted() const noexcept { return accepted_.load(); }
+
+private:
+  std::uint16_t port_{};
+  int listener_;
+  std::atomic<int> accepted_;
+  std::thread serving_;
 };
 
 /// A server of the test's own on a free port of 127.0.0.1: it takes one

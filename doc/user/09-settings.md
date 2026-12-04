@@ -115,7 +115,12 @@ Each host is tried in turn, at each address its name resolves to, within
 the connect timeout; one that cannot be reached, refuses the user, or is
 not of the role asked is passed for the next, and with none kept the
 failure names each address and why, SQLSTATE 08001, or 28000 if the last
-refused the user. `load_balance=random` tries them in a random order for
+refused the user. A round that kept none, one host refusing with 08T02
+as its database is opened again in place, is made again after a wait,
+each wait twice the one before and at least as long as the round took,
+all within the connect timeout from the first round; with
+`connect_timeout=0` none is made again. 08T01 ends the connecting at
+once. `load_balance=random` tries them in a random order for
 each connection. `target=read-write` takes a server alone or its group's
 primary, and `target=read-only` a replica, as the server's
 SERVER_READ_ONLY tells it, or, of one that does not, as

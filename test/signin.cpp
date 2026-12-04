@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -420,4 +421,41 @@ TEST_CASE("verify-full is the default, and its refusal says what to do") {
   CHECK(refused.find("tls_mode") != std::string::npos);
   const turborel::settings trusting = turborel::settings::from_uri(bare + "?tls_roots=" + test::live::path("ca.pem"));
   CHECK(trusting.connect().authorization() == "ANN");
+}
+
+/// Verifies: [CLIENT Several servers] A round of the hosts that kept none,
+/// one refusing with 08T02 as its database is opened again in place, is
+/// made again after a wait, each wait twice the one before, until a round
+/// keeps one; with `connect_timeout=0` no round is made again, and past the
+/// connect timeout from the first round the refusal is given (SQLSTATE
+/// 08T02) [PROTOCOL Errors and notices].
+TEST_CASE("a login refused while the database reopens is tried again") {
+  if (!test::sockets::available()) {
+    SKIP("no sockets for a server of the test's own on this platform");
+  }
+  const test::bytes reopening = error_frame(-919, "08T02", "the database is being opened again");
+  const auto uri_to = [](std::uint16_t port, std::string_view timeout) {
+    return "turborel://ann@127.0.0.1:" + std::to_string(port) +
+           "/?tls_mode=disable&connect_timeout=" + std::string{timeout};
+  };
+  {
+    const test::sockets::reopening_server twice{2, reopening, test::ready({})};
+    const turborel::connection conn = turborel::settings::from_uri(uri_to(twice.port(), "10")).connect();
+    CHECK(conn.authorization() == "ANN");
+    CHECK(twice.accepted() == 3);
+  }
+  {
+    const test::sockets::reopening_server once{1, reopening, test::ready({})};
+    const std::string uri = uri_to(once.port(), "0");
+    CHECK(failure_of([&uri] { static_cast<void>(turborel::settings::from_uri(uri).connect()); }).ends_with("08T02"));
+    CHECK(once.accepted() == 1);
+  }
+  {
+    const test::sockets::reopening_server always{1000, reopening, test::ready({})};
+    const std::string uri = uri_to(always.port(), "1");
+    const auto began = std::chrono::steady_clock::now();
+    CHECK(failure_of([&uri] { static_cast<void>(turborel::settings::from_uri(uri).connect()); }).ends_with("08T02"));
+    CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds{5});
+    CHECK(always.accepted() > 1);
+  }
 }
