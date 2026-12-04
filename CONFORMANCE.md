@@ -343,7 +343,7 @@ they follow Turborel's RULES.md D89 and `src/json/binary.rs`.
 |---|---|---|---|
 | P-END-1 | The server closes each connection the same way after its last reply, a refusal's Error before or after Hello, a fatal Error, the Error ending a session, or nothing after Terminate or Cancel: its side shut down, what the client still sends read for up to 64 KiB or one second, then closed; the client reads the last reply, then the end of the stream, before it takes the connection as gone, and closes its side | `[PROTOCOL The end of a connection]` | done |
 | P-END-2 | Terminate with requests pipelined behind it: the session's end read as the stream ends, no request after it answered, the Terminate itself not failing | `[PROTOCOL The end of a connection]` | done |
-| P-END-3 | An Error that fails the connection with requests pipelined behind it reported as the server sent it, not as 08006, each request after it failing as lost by that Error | `[PROTOCOL The end of a connection]` | done |
+| P-END-3 | An Error that fails the connection with requests pipelined behind it reported as the server sent it, not as 08006, each request after it failing as lost by that Error | `[PROTOCOL The end of a connection]` | not yet |
 | P-END-4 | A server that takes TCP over TLS alone refuses a client in the clear before Hello with one Error, read before the end of the stream and reported | `[PROTOCOL The end of a connection]` | done |
 
 ### Requests
