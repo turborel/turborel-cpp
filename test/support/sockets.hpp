@@ -80,9 +80,36 @@ private:
   std::thread serving_;
 };
 
+/// A server of the test's own on a free port of 127.0.0.1 that refuses
+/// one connection as a server refuses: it sends `reply`, its last, then
+/// ends the connection as the server ends every one, its side shut down,
+/// what the client still sends read until the client closes, 64 KiB or a
+/// second, then closed [PROTOCOL The end of a connection].
+class refusing_server {
+public:
+  /// Listens, and refuses in a thread of its own.
+  /// @param reply Its last reply, as an Error.
+  explicit refusing_server(test::bytes reply);
+  refusing_server(const refusing_server&) = delete;
+  refusing_server(refusing_server&&) = delete;
+  refusing_server& operator=(const refusing_server&) = delete;
+  refusing_server& operator=(refusing_server&&) = delete;
+  /// Stops listening and waits for the thread.
+  ~refusing_server();
+
+  /// The port it listens on.
+  /// @return The port.
+  [[nodiscard]] std::uint16_t port() const noexcept { return port_; }
+
+private:
+  std::uint16_t port_{};
+  int listener_;
+  std::thread answering_;
+};
+
 /// A server of the test's own on a free port of 127.0.0.1: it takes one
 /// connection, sends it `reply`, and then says nothing until it is
-/// destroyed.
+/// destroyed, as a server that does not answer.
 class silent_server {
 public:
   /// Listens, and answers in a thread of its own.
@@ -107,8 +134,8 @@ private:
 };
 
 /// A server of the test's own on a free port of 127.0.0.1 between the
-/// client and the live server: the first connection closed as it comes,
-/// so a TLS handshake over it fails; the second passed to `upstream` and
+/// client and the live server: the first connection ended as it comes,
+/// as the server ends every one, so a TLS handshake over it fails; the second passed to `upstream` and
 /// back until either side ends [CLIENT TLS by mode].
 class refusing_proxy {
 public:

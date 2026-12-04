@@ -134,7 +134,10 @@ TEST_CASE("a database and a role are written as the samples are") {
 /// no tail, is read and given, though Hello may not have been written; a
 /// Notice before Ready, as 01T03 of a default role passed over, is kept
 /// [PROTOCOL Errors and notices] [PROTOCOL A refusal before Hello]
-/// [PROTOCOL A refusal not to be retried].
+/// [PROTOCOL A refusal not to be retried]; the server of the test's own
+/// ends the connection as the server does, its side shut down after its
+/// Error, and the Error is read before the end [PROTOCOL The end of a
+/// connection].
 TEST_CASE("a refusal not to be retried, or before Hello, is given whole") {
   const test::bytes held = error_frame(-919, "08T01", "the database is held for maintenance");
   CHECK(failure_of([&held] { static_cast<void>(test::open_scripted(held)); }) == "-919 08T01");
@@ -143,7 +146,7 @@ TEST_CASE("a refusal not to be retried, or before Hello, is given whole") {
   auto [conn, stream] = test::open_scripted(test::joined({test::ready({}), held}));
   CHECK(failure_of([&conn] { static_cast<void>(conn.query("VALUES 1")); }) == "-919 08T01");
   if (test::sockets::available()) {
-    const test::sockets::silent_server full{error_frame(-919, "08004", "too many connections")};
+    const test::sockets::refusing_server full{error_frame(-919, "08004", "too many connections")};
     turborel::mechanism trust = turborel::mechanism::trust();
     const turborel::target refusing = turborel::target::tcp("127.0.0.1", full.port());
     CHECK(failure_of([&] { static_cast<void>(turborel::connection::connect(refusing, "ann", trust)); }) ==
@@ -165,7 +168,7 @@ TEST_CASE("08T01 ends the connecting, no host after it tried") {
   if (!test::sockets::available()) {
     SKIP("no sockets for a server of the test's own on this platform");
   }
-  const test::sockets::silent_server held{error_frame(-919, "08T01", "held for maintenance")};
+  const test::sockets::refusing_server held{error_frame(-919, "08T01", "held for maintenance")};
   const std::string uri =
       "turborel://ann@127.0.0.1:" + std::to_string(held.port()) + "," + server_at() + "/?tls_mode=disable";
   CHECK(failure_of([&uri] { static_cast<void>(turborel::settings::from_uri(uri).connect()); }) == "-919 08T01");

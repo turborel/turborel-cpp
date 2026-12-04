@@ -126,6 +126,48 @@ std::unique_ptr<turborel::byte_stream> tcp(std::uint16_t port, std::function<voi
   return std::make_unique<tcp_stream>(socket, std::move(rewrite));
 }
 
+namespace {
+
+/// Ends a connection as the server ends every one ([PROTOCOL The end of a
+/// connection]), once its last reply is written: its side shut down, what
+/// the client still sends read and thrown away until the client closes,
+/// 64 KiB are read or a second passes, then the socket closed.
+void end_as_the_server_does(int socket) noexcept {
+  constexpr std::size_t most = 65536;
+  constexpr int second_ms = 1000;
+  ::shutdown(socket, SHUT_WR);
+  std::array<std::byte, 4096> thrown{};
+  std::size_t read = 0;
+  pollfd waiting{.fd = socket, .events = POLLIN, .revents = 0};
+  while (read < most && ::poll(&waiting, 1, second_ms) > 0) {
+    const ssize_t got = ::read(socket, thrown.data(), thrown.size());
+    if (got <= 0) {
+      break;
+    }
+    read += static_cast<std::size_t>(got);
+  }
+  ::close(socket);
+}
+
+} // namespace
+
+refusing_server::refusing_server(test::bytes reply) : listener_{listening(1, port_)} {
+  answering_ = std::thread{[this, reply = std::move(reply)] {
+    const int accepted = ::accept(listener_, nullptr, nullptr);
+    if (accepted < 0) {
+      return;
+    }
+    static_cast<void>(::send(accepted, reply.data(), reply.size(), 0));
+    end_as_the_server_does(accepted);
+  }};
+}
+
+refusing_server::~refusing_server() {
+  ::shutdown(listener_, SHUT_RDWR);
+  ::close(listener_);
+  answering_.join();
+}
+
 silent_server::silent_server(test::bytes reply) : listener_{listening(1, port_)} {
   answering_ = std::thread{[this, reply = std::move(reply)] {
     accepted_ = ::accept(listener_, nullptr, nullptr);
@@ -180,12 +222,14 @@ refusing_proxy::refusing_proxy(std::uint16_t upstream) : listener_{listening(4, 
         return;
       }
       ++accepted_;
-      if (n == 1) {
-        const int server = connected(upstream);
-        if (server >= 0) {
-          pump(client, server);
-          ::close(server);
-        }
+      if (n == 0) {
+        end_as_the_server_does(client);
+        continue;
+      }
+      const int server = connected(upstream);
+      if (server >= 0) {
+        pump(client, server);
+        ::close(server);
       }
       ::close(client);
     }
@@ -422,6 +466,10 @@ tls12_proxy::tls12_proxy(std::uint16_t upstream, const std::string& chain, const
 }
 
 tls12_proxy::~tls12_proxy() = default;
+
+refusing_server::refusing_server(test::bytes reply) : listener_{-1} { static_cast<void>(reply); }
+
+refusing_server::~refusing_server() = default;
 
 silent_server::silent_server(test::bytes reply) : listener_{-1} { static_cast<void>(reply); }
 

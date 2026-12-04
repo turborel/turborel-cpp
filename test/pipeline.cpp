@@ -160,6 +160,26 @@ TEST_CASE("a batch longer than a window is answered whole") {
   CHECK(keys() == count);
 }
 
+/// Verifies: [PROTOCOL The end of a connection] A request that ends the
+/// session, with requests pipelined behind it, gives the server's own
+/// Error, read before the end of the stream, though the server read none
+/// of the requests after it; the connection is lost after
+/// [CLIENT Pipelines].
+TEST_CASE("a pipeline whose session the server ends gives the server's Error") {
+  LIVE_OR_SKIP();
+  turborel::connection conn = test::live::trusted();
+  turborel::pipeline piped{conn};
+  piped.query("END CONNECTION " + std::to_string(conn.debug_id())).query("VALUES 1").query("VALUES 2");
+  try {
+    piped.run();
+    FAIL("the pipeline ran");
+  } catch (const turborel::error& e) {
+    CHECK(e.sqlstate() == "08006");
+    CHECK(e.message() == "the server's operator ended the connection");
+  }
+  CHECK(conn.lost());
+}
+
 /// Verifies: [CLIENT Pipelines] A pipeline whose connection is lost as it
 /// runs fails with SQLSTATE 08006.
 TEST_CASE("a pipeline whose connection is lost fails") {

@@ -313,7 +313,7 @@ bool wrote(const test::bytes& written, std::size_t at, const std::string& name) 
 } // namespace
 
 /// Verifies: [PROTOCOL Sample frames] Every line of the sample frames' file,
-/// copied at 3a07189e, is read as the page lays it out; each server
+/// copied at 3bcad7bf, is read as the page lays it out; each server
 /// sample of a data type or a value is read through the driver by
 /// turborel-c's codec, which turborel-c's own tests check frame by frame;
 /// the client frames of Ping, a Query under autocommit and Terminate are
