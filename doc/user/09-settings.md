@@ -123,13 +123,17 @@ INFORMATION_SCHEMA.REPLICAS shows; `role()` gives a connection's.
 
 ## TLS modes and channel binding
 
-`tls_mode` is how TCP is protected: `disable`, plain TCP; `prefer`, TLS
+`tls_mode` is how TCP is protected, `verify-full` unless named:
+`disable`, plain TCP; `prefer`, TLS
 if the server takes it, else plain TCP, connecting again after a failed
 handshake; `require`, TLS, its certificate not checked; `verify-ca`, its
 certificate checked against the authorities trusted, `tls_roots` and,
 with `tls_system_roots=true`, the platform's; `verify-full`, its name
 too, against `server_name`, else the host's. A Unix socket or named pipe
-uses no TLS. `channel_binding=require` refuses, before connecting,
+uses no TLS. A connection the default refuses says what to do: trust the
+server's authority by `tls_roots`, or name a weaker `tls_mode` knowingly.
+`channel_binding` is `require` for SCRAM over TLS that `verify-ca` or
+`verify-full` verifies, else `prefer`. `channel_binding=require` refuses, before connecting,
 settings that cannot bind SCRAM to TLS, SQLSTATE 28000:
 
 Made beforehand, as the owner:

@@ -9,8 +9,4 @@ in [RULES.md](RULES.md).
 
 Code never cites this file (R-DOC-5).
 
-## The end of a connection
-
-- Each request pipelined behind an Error that fails the connection
-  failing with that Error, once turborel-c's pipeline gives it to each:
-  P-END-3.
+Nothing is open. Every row of CONFORMANCE.md is done, each by a test.

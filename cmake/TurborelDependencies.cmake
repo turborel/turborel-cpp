@@ -11,7 +11,7 @@ include(FetchContent)
 # takes the new one; a checkout of turborel-c's own is built instead by
 # CMake's FETCHCONTENT_SOURCE_DIR_TURBOREL.
 set(TURBOREL_CPP_C_REPOSITORY "https://github.com/turborel/turborel-c.git")
-set(TURBOREL_CPP_C_COMMIT "462e466c39ca0ba79434479949ee83e0a36a7d25")
+set(TURBOREL_CPP_C_COMMIT "b6f6e320f4df40e7bd7673369910f2b03a1bbfee")
 
 # Links `target` to turborel-c.
 function(turborel_cpp_link_c target)

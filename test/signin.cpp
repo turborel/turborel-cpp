@@ -398,3 +398,26 @@ TEST_CASE("a server of TLS alone refuses a client in the clear") {
   CHECK(failure_of([&] { static_cast<void>(turborel::connection::connect(clear, "ann", trust)); }).ends_with("08004"));
   CHECK_FALSE(message_of([&] { static_cast<void>(turborel::connection::connect(clear, "ann", trust)); }).empty());
 }
+
+/// Verifies: [CLIENT TLS by mode] `verify-full` is the mode unless one is
+/// named, and a connection it refuses says what to do, trust the authority
+/// by `tls_roots` or name a weaker `tls_mode`; with the run's authority
+/// trusted it connects. Channel binding is `require` for SCRAM over TLS
+/// that `verify-ca` or `verify-full` verifies, else `prefer` [CLIENT Where
+/// settings come from].
+TEST_CASE("verify-full is the default, and its refusal says what to do") {
+  CERTIFIED_OR_SKIP();
+  const std::string bare = "turborel://ann@localhost:" + std::to_string(test::live::port) + "/";
+  const turborel::settings defaults = turborel::settings::from_uri(bare);
+  CHECK(defaults.tls_mode() == turborel::tls_mode::verify_full);
+  CHECK(defaults.channel_binding() == turborel::channel_binding::require);
+  CHECK(turborel::settings::from_uri(bare + "?tls_mode=verify-ca").channel_binding() ==
+        turborel::channel_binding::require);
+  CHECK(turborel::settings::from_uri(bare + "?tls_mode=require").channel_binding() ==
+        turborel::channel_binding::prefer);
+  const std::string refused = message_of([&defaults] { static_cast<void>(defaults.connect()); });
+  CHECK(refused.find("tls_roots") != std::string::npos);
+  CHECK(refused.find("tls_mode") != std::string::npos);
+  const turborel::settings trusting = turborel::settings::from_uri(bare + "?tls_roots=" + test::live::path("ca.pem"));
+  CHECK(trusting.connect().authorization() == "ANN");
+}

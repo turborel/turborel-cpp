@@ -203,7 +203,7 @@ TEST_CASE("settings are laid program, service, environment, default") {
   CHECK(settings.tls_mode() == turborel::tls_mode::verify_ca);
   CHECK(settings.user() == "env-user");
   CHECK(settings.get(turborel::setting::application_name) == std::nullopt);
-  CHECK(settings.channel_binding() == turborel::channel_binding::prefer);
+  CHECK(settings.channel_binding() == turborel::channel_binding::require);
   program.set(turborel::setting::service, "test");
   CHECK(host_is(turborel::settings::resolve(program, env), 0, "test-db", 7600));
   const turborel::settings::variables throwing = [](std::string_view) -> std::optional<std::string> {
@@ -297,6 +297,7 @@ TEST_CASE("every variable of the environment gives its setting") {
       {"TURBOREL_USER", turborel::setting::user},
       {"TURBOREL_PASSWORD", turborel::setting::password},
       {"TURBOREL_TLS_MODE", turborel::setting::tls_mode},
+      {"TURBOREL_TLS_ROOTS", turborel::setting::tls_roots},
       {"TURBOREL_APPLICATION_NAME", turborel::setting::application_name},
       {"TURBOREL_CONNECT_TIMEOUT", turborel::setting::connect_timeout},
   };
@@ -530,7 +531,8 @@ TEST_CASE("every TLS mode and channel binding is read") {
     CHECK(turborel::settings::from_uri("turborel://ann@h/?channel_binding=" + word).channel_binding() == binding);
   }
   const turborel::settings defaults = turborel::settings::from_uri("turborel://ann@h/");
-  CHECK(defaults.tls_mode() == turborel::tls_mode::prefer);
+  CHECK(defaults.tls_mode() == turborel::tls_mode::verify_full);
+  CHECK(defaults.channel_binding() == turborel::channel_binding::require);
   CHECK(defaults.load_balance() == turborel::load_balance::disable);
   CHECK_FALSE(defaults.tls_system_roots());
   turborel::options program;
