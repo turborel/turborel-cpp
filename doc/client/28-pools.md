@@ -128,7 +128,8 @@ given back reset: active false, autocommit false, 0 rows
 
 ## STANDARD
 
-The Client Library's Settings, Pipelines and Pools, its section Pools.
+The Client Library's Connection Settings, Pipelines and Pools, its
+section Pools.
 
 ## SEE ALSO
 

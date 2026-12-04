@@ -161,7 +161,7 @@ public:
   [[nodiscard]] bool lost() const noexcept;
 
   /// The server's product, as Ready told it.
-  /// @return It, as "turborel 0.0.0 (alpha)".
+  /// @return It, as "turborel 0.1.0".
   [[nodiscard]] std::string_view server() const noexcept;
 
   /// The session's authorization identifier, as Ready told it.

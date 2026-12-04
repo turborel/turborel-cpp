@@ -195,8 +195,8 @@ BOB by SCRAM over TLS
 
 ## STANDARD
 
-The Client Library's Settings, Pipelines and Pools, its sections
-Connecting by settings, Where settings come from, The connection URI,
+The Client Library's Connection Settings, Pipelines and Pools, its
+sections Connecting by settings, Where settings come from, The connection URI,
 The service file, The password file, Several servers and TLS by mode.
 
 ## SEE ALSO

@@ -111,7 +111,7 @@ skipped, 1 row
 ## STANDARD
 
 The Native Protocol, version 1, its section Requests; The Client
-Library's Settings, Pipelines and Pools, its section Pipelines.
+Library's Connection Settings, Pipelines and Pools, its section Pipelines.
 
 ## SEE ALSO
 

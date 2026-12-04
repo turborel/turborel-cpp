@@ -39,7 +39,7 @@ int main() {
 ```
 
 ```
-turborel 0.0.0 (alpha), as ANN
+turborel 0.1.0, as ANN
 time zone +00:00
 ```
 
@@ -75,7 +75,7 @@ int main() {
 ```
 
 ```
-turborel 0.0.0 (alpha), as ANN
+turborel 0.1.0, as ANN
 ```
 
 ## Targets
@@ -104,7 +104,8 @@ A mechanism proves the user, and is made for one login at a time:
   verifier; over TLS it is SCRAM-SHA-256-PLUS, bound to the TLS
   connection carrying it;
 - `mechanism::certificate()`: the user the common name of the
-  certificate TLS presents names.
+  certificate TLS presents names, one set to sign in by certificate, as
+  `ALTER USER ANN SIGN IN BY PASSWORD OR CERTIFICATE` sets it.
 
 Over a Unix socket a password is sent, or proved by SCRAM:
 
@@ -112,6 +113,7 @@ Made beforehand, as the owner:
 
 ```sql
 CREATE USER BOB PASSWORD 'bob''s secret';
+ALTER USER ANN SIGN IN BY PASSWORD OR CERTIFICATE;
 ```
 
 ```cpp
@@ -286,7 +288,7 @@ int main() {
 ```
 notices status diagnostics describe cursors ping reset change-user query-attributes connection-attributes multi-statement compression commit-position copy row-counts generated-values fetch-ends conditions declared-types parameter-modes debugger columns 
 read timeout 30000 ms
-SERVER_VERSION = turborel 0.0.0 (alpha)
+SERVER_VERSION = turborel 0.1.0
 AUTHORIZATION = ANN
 SCHEMA = ANN
 READ_ONLY = NO

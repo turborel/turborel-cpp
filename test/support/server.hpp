@@ -65,6 +65,19 @@ turborel::target tcp();
 /// @param secret Its password.
 void user(const std::string& name, const std::string& secret);
 
+/// A statement run once on the server, by the database's owner, and
+/// committed: a setting or a grant a test needs, made the first time any
+/// test asks.
+/// @param sql The statement.
+void once(const std::string& sql);
+
+/// ann signing in by password or certificate, where a user signs in by
+/// password unless told otherwise.
+inline constexpr const char* certificates_too = "ALTER USER ANN SIGN IN BY PASSWORD OR CERTIFICATE";
+
+/// The server taking TLS 1.2 too, where it takes TLS 1.3 alone unless told.
+inline constexpr const char* tls12_too = "SET DATABASE SERVER.TLS_LEAST_VERSION = '1.2'";
+
 } // namespace test::live
 
 /// Skips a live test when the server does not run.

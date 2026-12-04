@@ -77,6 +77,16 @@ public:
     }
   }
 
+  /// Runs a statement once, by the database's owner, and commits it.
+  void once(const std::string& sql) {
+    const std::scoped_lock locked{lock_};
+    if (made_.insert(sql).second) {
+      turborel::connection conn = trusted();
+      static_cast<void>(conn.query(sql));
+      static_cast<void>(conn.query("COMMIT"));
+    }
+  }
+
 private:
   void start();
   void stop() noexcept;
@@ -298,5 +308,7 @@ turborel::connection trusted(const turborel::connect_options& options) {
 }
 
 void user(const std::string& name, const std::string& secret) { the_server().user(name, secret); }
+
+void once(const std::string& sql) { the_server().once(sql); }
 
 } // namespace test::live

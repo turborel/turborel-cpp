@@ -94,10 +94,12 @@ TEST_CASE("TLS binds SCRAM to the channel and caches its keys") {
 }
 
 /// Verifies: [CLIENT Connecting] A password is sent whole over TLS; a
-/// certificate presented proves the user its common name names; trust
+/// certificate presented proves the user its common name names, one who
+/// signs in by certificate as well as by password; trust
 /// asked over TLS is still trust.
 TEST_CASE("TLS takes a password, a certificate and trust") {
   CERTIFIED_OR_SKIP();
+  test::live::once(test::live::certificates_too);
   const turborel::tls plain = test::live::tls();
   turborel::mechanism password = turborel::mechanism::password(test::live::password);
   CHECK(turborel::connection::connect(tls_target(plain), "ann", password).authorization() == "ANN");
@@ -235,11 +237,12 @@ TEST_CASE("TLS 1.2 binds SCRAM by the server's certificate") {
   CHECK(turborel::connection::connect(over_tls12, "ann", scram).authorization() == "ANN");
 }
 
-/// Verifies: [CLIENT Connecting] A TLS 1.2 stream the program opened, which
-/// exports no keys, is bound by the server's certificate alone before
+/// Verifies: [CLIENT Connecting] A TLS 1.2 stream the program opened, to a
+/// server set to take TLS 1.2 too, which exports no keys, is bound by the server's certificate alone before
 /// SCRAM-SHA-256-PLUS [PROTOCOL Mechanisms].
 TEST_CASE("a TLS 1.2 stream of the program's own binds SCRAM by the certificate") {
   CERTIFIED_OR_SKIP();
+  test::live::once(test::live::tls12_too);
   std::optional<test::sockets::tls_opened> opened =
       test::sockets::tls(test::live::port, test::live::path("ca.pem"), true);
   REQUIRE(opened.has_value());

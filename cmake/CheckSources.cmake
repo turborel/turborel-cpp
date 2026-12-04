@@ -17,29 +17,32 @@ endif()
 set(max_lines 600)
 
 # RULES.md D6: the headings a citation may name, those of Turborel's
-# documents at the commit CONFORMANCE.md names, 45cb0d7f, their titles
+# documents at the commit CONFORMANCE.md names, 3a07189e, their titles
 # among them. `[PROTOCOL <heading>]` names one of The Native Protocol,
 # doc/client/05-protocol.md, where Lob 'L' is printed twice.
 set(protocol_headings
     "The Native Protocol" "Frames" "Compressed frames" "Values and fields" "Data types" "Values"
-    "JSON values" "Composite fields" "The tail" "Opening a connection" "Mechanisms" "Capabilities"
-    "Requests" "Hello 'H'" "Answer 'A'" "Query 'Q'" "Prepare 'P'" "Execute 'E'" "Fetch 'F'" "Close 'C'"
-    "Deallocate 'D'" "Lob 'L'" "Cancel 'Z'" "Terminate 'X'" "Describe 'Y'" "Ping 'G'" "Reset 'W'"
-    "ChangeUser 'U'" "CopyIn 'I'" "CopyData 'J'" "CopyEnd 'N'" "CopyColumns 'O'" "Debug 'V'" "Replies" "Challenge 'C'"
-    "Ready 'R'" "Prepared 'P'" "Parameter modes" "Description 'D'" "Declared types" "Rows 'B'" "Suspended 'S'"
-    "Complete 'K'" "Error 'E'" "Notice 'N'" "Status 'T'" "Pong 'G'" "Debugged 'V'" "Event 'W'" "Conversations"
-    "Errors and notices"
-    "Sample frames" "A worked example")
+    "JSON values" "Composite fields" "The tail" "Opening a connection" "A refusal before Hello"
+    "A refusal not to be retried" "Mechanisms" "Capabilities" "Requests" "Hello 'H'" "Answer 'A'" "Query 'Q'"
+    "Prepare 'P'" "Execute 'E'" "Fetch 'F'" "Close 'C'" "Deallocate 'D'" "Lob 'L'" "Cancel 'Z'" "Terminate 'X'"
+    "Describe 'Y'" "Ping 'G'" "Reset 'W'" "ChangeUser 'U'" "CopyIn 'I'" "CopyData 'J'" "CopyEnd 'N'"
+    "CopyColumns 'O'" "Debug 'V'" "Replies" "Challenge 'C'" "Ready 'R'" "Prepared 'P'" "Parameter modes"
+    "Description 'D'" "Declared types" "Rows 'B'" "Suspended 'S'" "Complete 'K'" "Error 'E'" "Notice 'N'"
+    "Status 'T'" "Pong 'G'" "Debugged 'V'" "Event 'W'" "Conversations" "Errors and notices" "Sample frames"
+    "A worked example" "See also")
 
 # `[CLIENT <heading>]` names one of The Client Library,
-# doc/client/02-library.md, or of Settings, Pipelines and Pools,
-# doc/client/02-library-connections.md, which share none.
+# doc/client/03-library.md, or of Connection Settings, Pipelines and
+# Pools, doc/client/04-library-connections.md, which share "See also"
+# alone.
 set(client_headings
     "The Client Library" "Connecting" "Timeouts" "Running statements" "Prepared statements" "Large objects"
     "XML values" "UUIDs" "Importing" "What a connection asks for" "What the server tells"
-    "Controlling the session" "Debugging routines" "Copying and exporting" "The SQL-agent" "Settings, Pipelines and Pools"
-    "Connecting by settings" "Where settings come from" "The connection URI" "The service file"
-    "The password file" "Several servers" "TLS by mode" "Pipelines" "Pools" "The SCRAM key cache")
+    "Controlling the session" "Debugging routines" "Copying and exporting" "The SQL-agent"
+    "Connection Settings, Pipelines and Pools" "Connecting by settings" "Where settings come from" "The connection URI" "The service file"
+    "The password file" "Several servers" "TLS by mode" "Versions and key exchange"
+    "A certificate held in memory" "What the certificate says" "Replacing credentials" "Pipelines" "Pools"
+    "The SCRAM key cache" "See also")
 
 # Spelt in parts, so this file does not break its own rules.
 string(CONCAT open_work "TO" "DO")

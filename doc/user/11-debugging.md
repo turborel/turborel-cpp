@@ -30,7 +30,8 @@ routine, a line of its text and, if it is to pause only sometimes, a
 condition over the routine's parameters and variables. `wait` waits for
 the target's next event, at most the time it is given, and a pause holds
 the call stack, the innermost frame last. `resume` lets the target go
-on, a step at a time or to the next breakpoint:
+on from that pause, a step at a time or to the next breakpoint, and a
+word meant for a pause gone by is refused:
 
 Made beforehand, as the owner:
 
@@ -68,14 +69,16 @@ int main() {
     const turborel::result out = target.execute(big, turborel::params::of(10));
     std::cout << "BIG = " << out.at(0).at(0).to_string() << '\n';
   }};
-  if (std::optional<turborel::debug_event> event = debugging.wait(10s); event && event->pause) {
-    const turborel::debug_frame top = event->pause->frames().back();
-    std::cout << "paused in " << top.origin->name << " at line " << top.line.value_or(0) << '\n';
-    for (const turborel::frame_value& variable : top.variables) {
-      std::cout << "  " << variable.name << ' ' << variable.type << " = " << variable.data.to_string() << '\n';
-    }
+  const std::optional<turborel::debug_event> paused = debugging.wait(10s);
+  if (!paused || !paused->pause) {
+    return 1;
   }
-  debugging.resume(turborel::debug_action::to_breakpoint);
+  const turborel::debug_frame top = paused->pause->frames().back();
+  std::cout << "paused in " << top.origin->name << " at line " << top.line.value_or(0) << '\n';
+  for (const turborel::frame_value& variable : top.variables) {
+    std::cout << "  " << variable.name << ' ' << variable.type << " = " << variable.data.to_string() << '\n';
+  }
+  debugging.resume(*paused->pause, turborel::debug_action::to_breakpoint);
   call.join();
   debugging.detach();
 }

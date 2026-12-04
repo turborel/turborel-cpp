@@ -6,14 +6,14 @@ body:
     attributes:
       value: |
         Check CONFORMANCE.md first: a row marked "not yet" is open work, not a departure.
-        The spec is turborel's doc/client/05-protocol.md; turborel-client is described in doc/client/02-library.md and 02-library-connections.md. Where the spec and turborel-client differ, turborel-client is right.
+        The spec is turborel's doc/client/05-protocol.md; turborel-client is described in doc/client/03-library.md and 04-library-connections.md. Where the spec and turborel-client differ, turborel-client is right.
   - type: dropdown
     id: source
     attributes:
       label: Departs from
       options:
         - The protocol spec (05-protocol.md)
-        - turborel-client (02-library.md or 02-library-connections.md)
+        - turborel-client (03-library.md or 04-library-connections.md)
     validations:
       required: true
   - type: input

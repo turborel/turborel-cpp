@@ -20,6 +20,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -122,6 +123,12 @@ std::uint64_t connection::debug_id() {
 }
 
 debug_pause::debug_pause(std::shared_ptr<const trl_debug_pause> held) noexcept : pause_{std::move(held)} {}
+
+std::uint64_t debug_pause::number() const noexcept { return trl_debug_pause_number(pause_.get()); }
+
+std::optional<std::string_view> debug_pause::failed() const noexcept {
+  return detail::maybe(trl_debug_pause_failed(pause_.get()));
+}
 
 bool debug_pause::at_breakpoint() const noexcept {
   return trl_debug_pause_reason(pause_.get()) == TRL_DEBUG_AT_BREAKPOINT;
@@ -235,8 +242,21 @@ std::optional<debug_pause> debugger::stack() {
   return debug_pause{std::move(held)};
 }
 
-void debugger::resume(debug_action how) {
-  detail::check_on(*conn_, trl_debug_resume(conn_->get(), static_cast<trl_debug_action>(how)));
+void debugger::resume(const debug_pause& at, debug_action how) {
+  detail::check_on(*conn_, trl_debug_resume(conn_->get(), at.number(), static_cast<trl_debug_action>(how)));
+}
+
+routine_text debugger::text(routine_kind kind, const std::string& schema, const std::string& name) {
+  trl_debug_text* made = nullptr;
+  const trl_status status =
+      trl_debug_text_of(conn_->get(), static_cast<trl_debug_kind>(kind), schema.c_str(), name.c_str(), &made);
+  const detail::owner<trl_debug_text, trl_debug_text_free> held{made};
+  detail::check_on(*conn_, status);
+  return routine_text{
+      .schema = std::string{detail::view(trl_debug_text_schema(held.get()))},
+      .name = std::string{detail::view(trl_debug_text_name(held.get()))},
+      .body = std::string{detail::view(trl_debug_text_body(held.get()))},
+  };
 }
 
 void debugger::interrupt() { detail::check_on(*conn_, trl_debug_interrupt(conn_->get())); }

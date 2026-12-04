@@ -428,8 +428,9 @@ heading of the section that says it, as printed:
 - `[PROTOCOL <heading>]`, a heading of The Native Protocol,
   `doc/client/05-protocol.md`, as `[PROTOCOL Frames]`;
 - `[CLIENT <heading>]`, a heading of The Client Library,
-  `doc/client/02-library.md`, or of Settings, Pipelines and Pools,
-  `doc/client/02-library-connections.md`, which share no heading, as
+  `doc/client/03-library.md`, or of Connection Settings, Pipelines and
+  Pools, `doc/client/04-library-connections.md`, which share only See
+  also, as
   `[CLIENT Pipelines]`;
 - `[DESIGN] D<n>`, a decision of this file;
 - `[TOOL] R-<id>`, a rule the checks tool holds, for the tool's own
@@ -596,7 +597,7 @@ checkout with nothing installed, as CI does. A commit, not a tag, because
 turborel-c has no tags during the alpha and a tag can be moved; it is no
 cache variable, so a build made before it moved takes the new one, and
 CMake's `FETCHCONTENT_SOURCE_DIR_TURBOREL` builds a checkout of one's own
-instead. The commit is 8e26d69b, turborel-c's main with its milestones
+instead. The commit is fa0a2947, turborel-c's main with its milestones
 M1 to M8 done and the gaps this driver found closed. The installed
 package of the driver finds turborel-c the same way
 (`find_dependency(turborel <version> EXACT CONFIG)`).
@@ -724,7 +725,7 @@ Windows, turborel-c builds one in from a pinned release (its
 #### D18. The sample frames are a copy, pinned at a Turborel commit
 
 `test/fixtures/05-protocol-frames.tsv` is Turborel's
-`doc/client/05-protocol-frames.tsv` copied at 45cb0d7f, the commit the
+`doc/client/05-protocol-frames.tsv` copied at 3a07189e, the commit the
 headings (D6) are pinned at. A copy, rather than reading it from a
 checkout of Turborel, so the tests are the same on every machine and in
 CI with no checkout of Turborel at all; a new copy comes in a commit of
@@ -736,9 +737,9 @@ its own that moves the pin.
 
 - Turborel, `doc/client/05-protocol.md`, *The Native Protocol*,
   version 1: the requirements of the codec and every message.
-- Turborel, `doc/client/02-library.md`, *The Client Library*, and
-  `doc/client/02-library-connections.md`, *Settings, Pipelines and
-  Pools*, and the crates turborel-client and turborel-protocol: the
+- Turborel, `doc/client/03-library.md`, *The Client Library*, and
+  `doc/client/04-library-connections.md`, *Connection Settings,
+  Pipelines and Pools*, and the crates turborel-client and turborel-protocol: the
   features to match, and the reference where the spec is silent or
   differs.
 - Turborel, `RULES.md` D89, the JSON value's binary tree, and D184, the

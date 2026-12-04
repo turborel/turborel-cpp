@@ -284,11 +284,11 @@ TEST_CASE("the login's and a statement's replies are read") {
                                             }),
                                             asking({"status", "notices"}));
   CHECK(conn.authorization() == "ANN");
-  CHECK(conn.server() == "turborel 0.0.0 (alpha)");
+  CHECK(conn.server() == "turborel 0.1.0");
   CHECK(conn.granted(turborel::capability::status));
   CHECK_FALSE(conn.granted(turborel::capability::ping));
   CHECK(conn.granted() == std::vector<std::string_view>{"notices", "status"});
-  CHECK(conn.setting("SERVER_VERSION") == "turborel 0.0.0 (alpha)");
+  CHECK(conn.setting("SERVER_VERSION") == "turborel 0.1.0");
   CHECK(conn.setting("STATEMENT.TIMEOUT_MS") == "");
   CHECK(conn.setting("NO_SUCH") == std::nullopt);
   CHECK(conn.settings().size() == 2);
@@ -313,7 +313,7 @@ bool wrote(const test::bytes& written, std::size_t at, const std::string& name) 
 } // namespace
 
 /// Verifies: [PROTOCOL Sample frames] Every line of the sample frames' file,
-/// copied at 45cb0d7f, is read as the page lays it out; each server
+/// copied at 3a07189e, is read as the page lays it out; each server
 /// sample of a data type or a value is read through the driver by
 /// turborel-c's codec, which turborel-c's own tests check frame by frame;
 /// the client frames of Ping, a Query under autocommit and Terminate are
@@ -321,7 +321,7 @@ bool wrote(const test::bytes& written, std::size_t at, const std::string& name) 
 /// inflated to its 64 rows (the compressed frames' test).
 TEST_CASE("the sample frames read and written through the driver") {
   const std::map<std::string, test::sample>& all = test::samples();
-  CHECK(all.size() == 167);
+  CHECK(all.size() == 173);
   const std::map<std::string, std::size_t, std::less<>> columns_of{
       {"description-empty", 0},
       {"description-declared", 7},

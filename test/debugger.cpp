@@ -103,8 +103,9 @@ void check_sample_pause(const turborel::debug_pause& pause) {
 /// written as its sample is, and each Debugged reply read as its sample
 /// says: identify and a connection ID, attach, break with a condition and
 /// a breakpoint, breakpoints, clear, a stack of none while the target runs
-/// and a stack of a pause read whole, resume, interrupt, detach, the
-/// replies of no data each a Complete [PROTOCOL Debugged 'V'] [PROTOCOL
+/// and a stack of a pause read whole, its number and its condition judged,
+/// resume of that pause, a routine's text, interrupt, detach, the replies
+/// of no data each a Complete [PROTOCOL Debugged 'V'] [PROTOCOL
 /// Capabilities] [PROTOCOL Sample frames].
 TEST_CASE("the debugger's requests and replies are the samples'") {
   auto [conn, stream] = test::open_scripted(test::joined({
@@ -117,6 +118,7 @@ TEST_CASE("the debugger's requests and replies are the samples'") {
                                                 test::frame("debugged-running"),
                                                 test::frame("debugged-stack"),
                                                 test::complete(),
+                                                test::frame("debugged-text"),
                                                 test::complete(),
                                                 test::complete(),
                                             }),
@@ -155,9 +157,17 @@ TEST_CASE("the debugger's requests and replies are the samples'") {
   const std::optional<turborel::debug_pause> pause = debugging.stack();
   REQUIRE(pause.has_value());
   check_sample_pause(*pause);
+  CHECK(pause->number() == 1U);
+  CHECK_FALSE(pause->failed().has_value());
   at = stream->written().size();
-  debugging.resume(turborel::debug_action::step_over);
+  debugging.resume(*pause, turborel::debug_action::step_over);
   CHECK(wrote(stream->written(), at, "debug-resume"));
+  at = stream->written().size();
+  const turborel::routine_text text = debugging.text(turborel::routine_kind::procedure, "ANN", "RAISE_PAY");
+  CHECK(wrote(stream->written(), at, "debug-text"));
+  CHECK(text.schema == "ANN");
+  CHECK(text.name.starts_with("RAISE_PAY"));
+  CHECK(std::ranges::count(text.body, '\n') == 2);
   at = stream->written().size();
   debugging.interrupt();
   CHECK(wrote(stream->written(), at, "debug-interrupt"));
@@ -181,7 +191,8 @@ TEST_CASE("the debugger's events are kept until waited for") {
                                                 test::frame("event-paused"),
                                                 test::frame("event-timed-out"),
                                                 test::frame("debugged-breakpoints"),
-                                                test::frame("event-cancelled"),
+                                                test::frame("event-paused-failed"),
+                                                test::frame("event-canceled"),
                                                 test::frame("event-ended"),
                                                 test::complete(),
                                             }),
@@ -193,6 +204,12 @@ TEST_CASE("the debugger's events are kept until waited for") {
   REQUIRE(paused.pause.has_value());
   check_sample_pause(*paused.pause);
   CHECK(debugging.wait().said == turborel::debug_said::timed_out);
+  const turborel::debug_event failing = debugging.wait();
+  REQUIRE(failing.pause.has_value());
+  CHECK(failing.pause->number() == 2U);
+  CHECK(failing.pause->breakpoint() == 1U);
+  CHECK(failing.pause->failed().value_or("").find('Z') != std::string_view::npos);
+  CHECK(failing.pause->frames().empty());
   CHECK(debugging.wait().said == turborel::debug_said::cancelled);
   const turborel::debug_event ended = debugging.wait();
   CHECK(ended.said == turborel::debug_said::ended);
@@ -252,10 +269,13 @@ turborel::debug_pause paused(turborel::debugger& debugging) {
 /// session by its ID sets a breakpoint at a line of a procedure; the
 /// target's CALL pauses there, and the debugger, waiting, is given the
 /// pause: the breakpoint, and the procedure's frame at its line and
-/// column, its parameter
-/// and its variable with their types and values; the stack again; a step
-/// over to the next statement, a pause of a step; on to the CALL's end;
-/// the breakpoints listed and cleared; detached as the debugger goes
+/// column, its parameter and its variable with their types and values; the
+/// stack again; a step over from that pause to the next statement, a pause
+/// of a step and a number after it, a second resume of the first pause
+/// refused (TBD01); on to the CALL's end; the breakpoints listed and
+/// cleared; the procedure's text; a breakpoint whose condition is false
+/// letting the CALL pass, untold; one whose condition names nothing in
+/// scope pausing with its error; detached as the debugger goes
 /// [PROTOCOL Event 'W'] [PROTOCOL Debugged 'V'].
 TEST_CASE("a debugger drives a paused procedure") {
   LIVE_OR_SKIP();
@@ -292,18 +312,64 @@ TEST_CASE("a debugger drives a paused procedure") {
     const std::optional<turborel::debug_pause> again = debugging.stack();
     REQUIRE(again.has_value());
     CHECK(innermost(*again).line == 4U);
-    debugging.resume(turborel::debug_action::step_over);
+    debugging.resume(at_break, turborel::debug_action::step_over);
+    CHECK(failure_of([&debugging, &at_break] { debugging.resume(at_break, turborel::debug_action::step_over); }) ==
+          "-910 TBD01");
     const turborel::debug_pause stepped = paused(debugging);
+    CHECK(stepped.number() > at_break.number());
     CHECK_FALSE(stepped.at_breakpoint());
     CHECK_FALSE(stepped.breakpoint().has_value());
     CHECK(innermost(stepped).line == 5U);
     REQUIRE(debugging.breakpoints().size() == 1);
-    debugging.resume(turborel::debug_action::to_breakpoint);
+    debugging.resume(stepped, turborel::debug_action::to_breakpoint);
     call.join();
     debugging.clear(number);
     CHECK(debugging.breakpoints().empty());
     static_cast<void>(target.query("ROLLBACK"));
+    CHECK(debugging.text(turborel::routine_kind::procedure, "", "RAISE_PAY").body.find("UPDATE DSTAFF") !=
+          std::string::npos);
+    const turborel::breakpoint never =
+        debugging.set_breakpoint(turborel::breakpoint_at{.name = "RAISE_PAY", .line = 4, .condition = "PCT > 100"});
+    static_cast<void>(target.query("CALL RAISE_PAY(10)"));
+    static_cast<void>(target.query("ROLLBACK"));
+    CHECK_FALSE(debugging.wait(100ms).has_value());
+    debugging.clear(never.number);
+    static_cast<void>(
+        debugging.set_breakpoint(turborel::breakpoint_at{.name = "RAISE_PAY", .line = 4, .condition = "NO_SUCH > 1"}));
+    std::jthread failing{[&target] { static_cast<void>(target.query("CALL RAISE_PAY(10)")); }};
+    const turborel::debug_pause unjudged = paused(debugging);
+    CHECK(unjudged.failed().has_value());
+    debugging.resume(unjudged, turborel::debug_action::to_breakpoint);
+    failing.join();
+    static_cast<void>(target.query("ROLLBACK"));
   }
+}
+
+/// Verifies: [PROTOCOL Debug 'V'] Detach lets a paused target go before it
+/// is answered, so another connection attaches to it at once; a debugger
+/// its target's end detached detaches once more, and succeeds
+/// [CLIENT Debugging routines].
+TEST_CASE("a detach lets the target go at once") {
+  LIVE_OR_SKIP();
+  turborel::connection target = test::live::trusted();
+  turborel::connection conn = test::live::trusted();
+  turborel::connection other = test::live::trusted();
+  routines(target);
+  turborel::debugger debugging{conn, target.debug_id()};
+  static_cast<void>(debugging.set_breakpoint(turborel::breakpoint_at{.name = "RAISE_PAY", .line = 4}));
+  std::jthread call{[&target] { static_cast<void>(target.query("CALL RAISE_PAY(10)")); }};
+  static_cast<void>(paused(debugging));
+  debugging.detach();
+  call.join();
+  static_cast<void>(target.query("ROLLBACK"));
+  turborel::debugger next{other, target.debug_id()};
+  CHECK(next.attached());
+  target.terminate();
+  const std::optional<turborel::debug_event> ended = next.wait(patience);
+  REQUIRE(ended.has_value());
+  CHECK(ended->said == turborel::debug_said::ended);
+  next.detach();
+  CHECK_FALSE(next.attached());
 }
 
 /// Verifies: [CLIENT Debugging routines] A running target interrupted
@@ -367,7 +433,9 @@ TEST_CASE("the debugger's refusals keep the session") {
   CHECK(failure_of([&conn] { const turborel::debugger none{conn, 999999}; }) == "-919 08003");
   turborel::debugger debugging{conn, owner.debug_id()};
   CHECK(failure_of([&conn, &owner] { const turborel::debugger twice{conn, owner.debug_id()}; }) == "-910 TBD01");
-  CHECK(failure_of([&debugging] { debugging.resume(turborel::debug_action::to_breakpoint); }) == "-910 TBD01");
+  CHECK(failure_of([&debugging] {
+          debugging.resume(turborel::debug_pause{nullptr}, turborel::debug_action::to_breakpoint);
+        }) == "-910 TBD01");
   CHECK_FALSE(debugging.wait(100ms).has_value());
   CHECK_FALSE(conn.lost());
   conn.ping();

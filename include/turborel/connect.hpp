@@ -88,6 +88,10 @@ inline constexpr std::string_view parameter_modes = "parameter-modes";
 inline constexpr std::string_view debugger = "debugger";
 /// A copy's rows by column, CopyColumns, with `copy` *(extension)*.
 inline constexpr std::string_view columns = "columns";
+/// The database Hello names, tail 21 *(extension)*.
+inline constexpr std::string_view database = "database";
+/// The role Hello and ChangeUser name, tail 22 *(extension)*.
+inline constexpr std::string_view role = "role";
 } // namespace capability
 
 /// TLS settings: the certificate authorities trusted, and the certificate

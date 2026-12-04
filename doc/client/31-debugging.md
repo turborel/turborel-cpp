@@ -53,12 +53,15 @@ struct debug_frame {
 
 class debug_pause {
 public:
+  std::uint64_t number() const noexcept;
+  std::optional<std::string_view> failed() const noexcept;
   bool at_breakpoint() const noexcept;
   std::optional<std::uint32_t> breakpoint() const noexcept;
   std::vector<debug_frame> frames() const;
 };
 
 struct debug_event { debug_said said{debug_said::ended}; std::optional<debug_pause> pause; };
+struct routine_text { std::string schema; std::string name; std::string body; };
 
 class debugger {
 public:
@@ -72,7 +75,8 @@ public:
   std::optional<debug_event> wait(std::chrono::milliseconds within);
   debug_event wait();
   std::optional<debug_pause> stack();
-  void resume(debug_action how);
+  void resume(const debug_pause& at, debug_action how);
+  routine_text text(routine_kind kind, const std::string& schema, const std::string& name);
   void interrupt();
   void detach();
   bool attached() const noexcept;
@@ -116,8 +120,11 @@ past DEBUGGER.PAUSE_TIMEOUT_MS, so it went on by itself; `cancelled`,
 its statement cancelled while it was paused; or `ended`, its session
 ended and the debugger detached.
 
-A `debug_pause` says whether the target paused `at_breakpoint`, and
-which `breakpoint`, or at a step's end, and gives its call stack,
+A `debug_pause` has its `number`, the target's pauses counted from 1;
+says whether the target paused `at_breakpoint`, and which `breakpoint`,
+or at a step's end; gives the error of a breakpoint's condition that
+could not be judged where it was hit, `failed`, the target pausing all
+the same; and gives its call stack,
 `frames`, the outermost first: of each its `origin`, the routine or
 trigger it runs, none of a statement run directly; whether it is
 `visible`, a frame the debugger's user may not see into having its
@@ -129,9 +136,13 @@ open, and its query. A frame's views, and its values, are valid while
 its pause is. `stack` gives the pause again, none while the target
 runs.
 
-`resume` lets a paused target go on: a step into its next statement in
-whatever frame, a step over to the next statement of this frame, a step
-out to the next of the frame this one returns to, or on to a breakpoint.
+`resume` lets a paused target go on from the pause it is given: a step
+into its next statement in whatever frame, a step over to the next
+statement of this frame, a step out to the next of the frame this one
+returns to, or on to a breakpoint. A resume of any other pause, or a
+second of one pause, is refused and changes nothing. `text` gives a
+routine's or a trigger's whole definition, which a breakpoint's line and
+a frame's place count in.
 `interrupt` pauses a running target at its next statement, a pause of a
 step.
 
@@ -142,9 +153,9 @@ the debugger waits beside it, on its own connection.
 
 Each refusal keeps the session. An ID of no connection the user may
 see fails with SQLCODE -919, SQLSTATE 08003. A breakpoint in a routine
-the user neither owns nor holds DEBUG on fails with -104, 42000. An
-action the target's state does not allow, as a resume of a target not
-paused, an attach of a connection attached already or to a session that
+the user neither owns nor holds DEBUG on, or its text, fails with -104,
+42000. An action the target's state does not allow, as a resume of a
+target not paused or of a pause it is not at, an attach of a connection attached already or to a session that
 has a debugger, or any of a debugger detached, fails with -910, TBD01.
 Without `debugger` granted, `debug_id` fails before anything is sent,
 -919, 08006, the connection kept. A `wait` with a time, over a stream
@@ -187,16 +198,20 @@ int main() {
   std::cout << "breakpoint " << set.number << " at " << set.schema << '.' << set.name << " line " << set.line << '\n';
 
   std::jthread call{[&target] { static_cast<void>(target.query("CALL RAISE_PAY(10)")); }};
-  if (std::optional<turborel::debug_event> event = debugging.wait(10s); event && event->pause) {
-    const turborel::debug_frame top = event->pause->frames().back();
-    std::cout << "paused at line " << top.line.value_or(0) << ", " << top.parameters.at(0).name << " = "
-              << top.parameters.at(0).data.to_string() << '\n';
+  const std::optional<turborel::debug_event> paused = debugging.wait(10s);
+  if (!paused || !paused->pause) {
+    return 1;
   }
-  debugging.resume(turborel::debug_action::step_over);
-  if (std::optional<turborel::debug_event> event = debugging.wait(10s); event && event->pause) {
-    std::cout << "stepped to line " << event->pause->frames().back().line.value_or(0) << '\n';
+  const turborel::debug_frame top = paused->pause->frames().back();
+  std::cout << "paused at line " << top.line.value_or(0) << ", " << top.parameters.at(0).name << " = "
+            << top.parameters.at(0).data.to_string() << '\n';
+  debugging.resume(*paused->pause, turborel::debug_action::step_over);
+  const std::optional<turborel::debug_event> stepped = debugging.wait(10s);
+  if (!stepped || !stepped->pause) {
+    return 1;
   }
-  debugging.resume(turborel::debug_action::to_breakpoint);
+  std::cout << "stepped to line " << stepped->pause->frames().back().line.value_or(0) << '\n';
+  debugging.resume(*stepped->pause, turborel::debug_action::to_breakpoint);
   call.join();
   std::cout << "the CALL ended\n";
 }

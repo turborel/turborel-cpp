@@ -473,6 +473,7 @@ TEST_CASE("SCRAM by the password file") {
 /// [CLIENT TLS by mode].
 TEST_CASE("a certificate, and a socket") {
   CERTIFIED_OR_SKIP();
+  test::live::once(test::live::certificates_too);
   CHECK(connects(uri_of(server_at("localhost"), "tls_mode=verify-full&tls_roots=" + test::live::path("ca.pem") +
                                                     "&tls_certificate=" + test::live::path("client.pem") +
                                                     "&tls_key=" + test::live::path("client.key"))));

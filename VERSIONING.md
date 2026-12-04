@@ -43,7 +43,7 @@ refuses the connection (SQLSTATE 08004).
 
 | Driver | Turborel | Protocol |
 |---|---|---|
-| 0.0.0 (alpha) | 0.0.0 (alpha) | 1 |
+| 0.0.0 (alpha) | 0.1.0 | 1 |
 
 ## Where the version is
 

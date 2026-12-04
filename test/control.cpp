@@ -66,6 +66,8 @@ turborel::connect_options all_but(std::string_view left_out) {
            turborel::capability::parameter_modes,
            turborel::capability::debugger,
            turborel::capability::columns,
+           turborel::capability::database,
+           turborel::capability::role,
        }) {
     if (name != left_out) {
       options.ask(name);

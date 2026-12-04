@@ -152,7 +152,7 @@ bytes writer::frame(char kind) const {
 
 bytes ready(std::initializer_list<std::string_view> capabilities) {
   const bytes key(16, std::byte{0xA5});
-  return writer{}.text("ANN").octets(key).texts(capabilities).text("turborel 0.0.0 (alpha)").frame('R');
+  return writer{}.text("ANN").octets(key).texts(capabilities).text("turborel 0.1.0").frame('R');
 }
 
 bytes complete() { return writer{}.u32(0).text("00000").u8(0).frame('K'); }

@@ -140,6 +140,17 @@ public:
   /// @param held The pause.
   explicit debug_pause(std::shared_ptr<const trl_debug_pause> held) noexcept;
 
+  /// Its number, the target's pauses counted from 1, which
+  /// debugger::resume names.
+  /// @return The number.
+  [[nodiscard]] std::uint64_t number() const noexcept;
+
+  /// The error of a breakpoint's condition that could not be judged where
+  /// it was hit, so that it paused all the same: its SQLCODE and SQLSTATE
+  /// first.
+  /// @return The error, a view valid while the pause is; none if none.
+  [[nodiscard]] std::optional<std::string_view> failed() const noexcept;
+
   /// Whether it paused at a breakpoint, rather than at a step's end.
   /// @return Whether it did.
   [[nodiscard]] bool at_breakpoint() const noexcept;
@@ -166,6 +177,17 @@ enum class debug_said : std::uint8_t {
   cancelled = 2,
   /// Its session ended, and the debugger is detached.
   ended = 3,
+};
+
+/// A routine's or a trigger's whole text, which a breakpoint's line and a
+/// frame's place count in.
+struct routine_text {
+  /// The schema of the routine.
+  std::string schema;
+  /// Its specific name.
+  std::string name;
+  /// The definition's whole text.
+  std::string body;
 };
 
 /// An event of the target [PROTOCOL Event 'W'].
@@ -238,10 +260,25 @@ public:
   /// @throws turborel::error The server's refusal.
   [[nodiscard]] std::optional<debug_pause> stack();
 
-  /// Tells the paused target how to go on.
+  /// Tells the paused target how to go on from the pause `at`; a resume of
+  /// any other pause, or a second of one pause, is refused and changes
+  /// nothing.
+  /// @param at The pause, as its event or stack() gave it.
   /// @param how A step into, over or out, or on to a breakpoint.
-  /// @throws turborel::error Of a target not paused (SQLSTATE TBD01).
-  void resume(debug_action how);
+  /// @throws turborel::error Of a target not paused, or not at that pause
+  ///   (SQLSTATE TBD01).
+  void resume(const debug_pause& at, debug_action how);
+
+  /// The whole text of a routine's or a trigger's definition, as
+  /// INFORMATION_SCHEMA.ROUTINES.ROUTINE_TEXT shows it.
+  /// @param kind A procedure, a function or a trigger.
+  /// @param schema Its schema; empty for the session's default.
+  /// @param name Its specific name, or its name if one routine of the kind
+  ///   has it.
+  /// @return The text.
+  /// @throws turborel::error Of a routine the user may not debug (SQLCODE
+  ///   -104, SQLSTATE 42000).
+  [[nodiscard]] routine_text text(routine_kind kind, const std::string& schema, const std::string& name);
 
   /// Tells the running target to pause at its next statement.
   /// @throws turborel::error The server's refusal.
