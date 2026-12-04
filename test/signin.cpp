@@ -373,7 +373,8 @@ TEST_CASE("requests pipelined behind a Terminate are not answered") {
   }
   const std::unique_ptr<turborel::byte_stream> raw = test::sockets::tcp(test::live::port);
   REQUIRE(raw != nullptr);
-  const test::bytes& hello = test::frame("hello-ping");
+  const std::string hello_name{"hello-ping"};
+  const test::bytes& hello = test::frame(hello_name);
   REQUIRE(raw->write(hello) == hello.size());
   REQUIRE(read_until(*raw, 'R'));
   const test::bytes behind = test::joined({test::frame("terminate"), test::frame("query"), test::frame("query")});
