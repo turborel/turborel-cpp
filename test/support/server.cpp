@@ -242,18 +242,31 @@ void server::stop() noexcept {
   }
   const auto pid = static_cast<pid_t>(pid_);
   kill(pid, SIGTERM);
-  for (int i = 0; i < polls; ++i) {
+  bool ended = false;
+  for (int i = 0; i < polls && !ended; ++i) {
     int status = 0;
-    if (waitpid(pid, &status, WNOHANG) == pid) {
-      pid_ = 0;
-      return;
+    ended = waitpid(pid, &status, WNOHANG) == pid;
+    if (!ended) {
+      std::this_thread::sleep_for(poll_every);
     }
-    std::this_thread::sleep_for(poll_every);
   }
-  kill(pid, SIGKILL);
-  int status = 0;
-  waitpid(pid, &status, 0);
+  if (!ended) {
+    kill(pid, SIGKILL);
+    int status = 0;
+    waitpid(pid, &status, 0);
+  }
   pid_ = 0;
+  // A server run by a command that ends before it, as `docker run` may,
+  // can still listen once the command is gone; the next test's server
+  // must not find it there, so this waits until the port is free.
+  try {
+    for (int i = 0; i < polls && listening(); ++i) {
+      std::this_thread::sleep_for(poll_every);
+    }
+  } catch (...) {
+    // Memory not had to probe with: the next server finds what it finds.
+    return;
+  }
 }
 
 #else
