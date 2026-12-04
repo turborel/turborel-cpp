@@ -141,15 +141,16 @@ TEST_CASE("a URI gives its user, hosts and settings") {
   CHECK(plain.connect_timeout() == 30s);
 }
 
-/// Verifies: [CLIENT The connection URI] A URI of another scheme, of a path,
-/// of a key that names no setting, of a pair without `=`, or of a `%` not
-/// followed by two hexadecimal digits is refused (SQLSTATE 08001); so is a
-/// word no setting takes, a port that is no number, and no user [CLIENT
+/// Verifies: [CLIENT The connection URI] A URI of another scheme, of a path
+/// of more than one segment, of a key that names no setting, of a pair
+/// without `=`, or of a `%` not followed by two hexadecimal digits is
+/// refused (SQLSTATE 08001); so is a word no setting takes, as a TLS
+/// version or key exchange group of none, a port that is no number, and no user [CLIENT
 /// Where settings come from].
 TEST_CASE("a malformed URI or setting is refused") {
   for (const std::string uri : {
            "other://a@b",
-           "turborel://a@b/db",
+           "turborel://a@b/db/more",
            "turborel://a@b/?colour=red",
            "turborel://a@b/?tls_mode",
            "turborel://a%4@b",
@@ -160,6 +161,8 @@ TEST_CASE("a malformed URI or setting is refused") {
   }
   for (const std::string uri : {
            "turborel://a@b/?tls_mode=always",
+           "turborel://a@b/?tls_least_version=1.1",
+           "turborel://a@b/?tls_key_exchange=NO_SUCH_GROUP",
            "turborel://a@b:port",
            "turborel://a@b/?connect_timeout=-1",
            "turborel://b",

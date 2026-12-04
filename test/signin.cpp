@@ -1,0 +1,306 @@
+/// @file
+/// @brief What a connection says as it signs in, and how it is refused, as
+/// Turborel 0.1.0 has them: the database and the role it names, a default
+/// role passed over, a refusal before Hello, 08T01 never retried, TLS 1.3
+/// alone unless told and its key exchange, and a certificate held in
+/// memory [CLIENT Connecting] [PROTOCOL Opening a connection].
+
+#include "support/frames.hpp"
+#include "support/server.hpp"
+#include "support/sockets.hpp"
+
+#include <turborel/connect.hpp>
+#include <turborel/connection.hpp>
+#include <turborel/error.hpp>
+#include <turborel/result.hpp>
+#include <turborel/settings.hpp>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <initializer_list>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+/// Options asking for `capabilities` alone.
+turborel::connect_options asking(std::initializer_list<std::string_view> capabilities) {
+  turborel::connect_options options;
+  options.ask_none();
+  for (const std::string_view name : capabilities) {
+    options.ask(name);
+  }
+  return options;
+}
+
+/// The SQLCODE and SQLSTATE of what `call` threw, or "none".
+template <typename Call>
+std::string failure_of(const Call& call) {
+  try {
+    call();
+  } catch (const turborel::error& e) {
+    return std::to_string(e.sqlcode()) + " " + std::string{e.sqlstate()};
+  }
+  return "none";
+}
+
+/// The message of what `call` threw, or none.
+template <typename Call>
+std::string message_of(const Call& call) {
+  try {
+    call();
+  } catch (const turborel::error& e) {
+    return std::string{e.message()};
+  }
+  return {};
+}
+
+/// Whether the client wrote the sample `name` at `at`.
+bool wrote_at(const test::bytes& written, std::size_t at, const std::string& name) {
+  const test::bytes& sample = test::frame(name);
+  return written.size() >= at + sample.size() &&
+         std::equal(sample.begin(), sample.end(), written.begin() + static_cast<std::ptrdiff_t>(at));
+}
+
+/// An Error of `sqlcode`, `sqlstate` and `message`, of no tail.
+test::bytes error_frame(std::int32_t sqlcode, std::string_view sqlstate, std::string_view message) {
+  return test::writer{}
+      .u32(static_cast<std::uint32_t>(sqlcode))
+      .text(sqlstate)
+      .text(message)
+      .u8(0)
+      .u8(0)
+      .u8(0)
+      .frame('E');
+}
+
+/// The text of the server directory's file `name`.
+std::string file_text(const std::string& name) {
+  const std::ifstream in{test::live::path(name)};
+  std::ostringstream read;
+  read << in.rdbuf();
+  return read.str();
+}
+
+/// The live server's TCP address, as a URI's host gives it.
+std::string server_at() { return "127.0.0.1:" + std::to_string(test::live::port); }
+
+/// The one value of a query's one row, as text.
+std::string value_of(turborel::connection& conn, const std::string& sql) {
+  return std::string{conn.query(sql).at(0).at(0).text()};
+}
+
+} // namespace
+
+/// Verifies: [PROTOCOL Hello 'H'] A database and a role named go in Hello's
+/// tails 21 and 22, granted or not, and a role in ChangeUser's tail 22
+/// with `role` granted, each written as its sample is; a role named for
+/// ChangeUser without `role` granted is refused before anything is sent
+/// (SQLSTATE 08006), the connection kept [PROTOCOL The tail] [PROTOCOL
+/// ChangeUser 'U'] [PROTOCOL Capabilities] [PROTOCOL Sample frames].
+TEST_CASE("a database and a role are written as the samples are") {
+  turborel::connect_options sales = asking({});
+  sales.database("SALES");
+  auto [by_database, database_stream] = test::open_scripted(test::ready({}), sales);
+  CHECK(wrote_at(database_stream->written(), 0, "hello-database"));
+  turborel::connect_options clerk = asking({});
+  clerk.role("CLERK");
+  auto [by_role, role_stream] = test::open_scripted(test::ready({}), clerk);
+  CHECK(wrote_at(role_stream->written(), 0, "hello-role"));
+  auto [changed, stream] =
+      test::open_scripted(test::joined({test::ready({"change-user", "role"}), test::ready({"change-user", "role"})}),
+                          asking({"change-user", "role"}));
+  const std::size_t at = stream->written().size();
+  turborel::mechanism secret = turborel::mechanism::password("secret");
+  changed.change_user("BOB", secret, "CLERK");
+  CHECK(wrote_at(stream->written(), at, "change-user-role"));
+  auto [unasked, written] = test::open_scripted(test::ready({"change-user"}), asking({"change-user"}));
+  const std::size_t before = written->written().size();
+  CHECK(failure_of([&unasked, &secret] { unasked.change_user("BOB", secret, "CLERK"); }) == "-919 08006");
+  CHECK(written->written().size() == before);
+  CHECK_FALSE(unasked.lost());
+}
+
+/// Verifies: [PROTOCOL Opening a connection] SQLSTATE 08T01, in place of
+/// Ready or in reply to a session's next request, is given whole, as the
+/// server told it, and never retried; a refusal before Hello, one Error of
+/// no tail, is read and given, though Hello may not have been written; a
+/// Notice before Ready, as 01T03 of a default role passed over, is kept
+/// [PROTOCOL Errors and notices] [PROTOCOL A refusal before Hello]
+/// [PROTOCOL A refusal not to be retried].
+TEST_CASE("a refusal not to be retried, or before Hello, is given whole") {
+  const test::bytes held = error_frame(-919, "08T01", "the database is held for maintenance");
+  CHECK(failure_of([&held] { static_cast<void>(test::open_scripted(held)); }) == "-919 08T01");
+  CHECK(message_of([&held] { static_cast<void>(test::open_scripted(held)); }) ==
+        "the database is held for maintenance");
+  auto [conn, stream] = test::open_scripted(test::joined({test::ready({}), held}));
+  CHECK(failure_of([&conn] { static_cast<void>(conn.query("VALUES 1")); }) == "-919 08T01");
+  const test::sockets::silent_server full{error_frame(-919, "08004", "too many connections")};
+  turborel::mechanism trust = turborel::mechanism::trust();
+  const turborel::target refusing = turborel::target::tcp("127.0.0.1", full.port());
+  CHECK(failure_of([&] { static_cast<void>(turborel::connection::connect(refusing, "ann", trust)); }) == "-919 08004");
+  const test::bytes passed_over =
+      test::writer{}.text("01T03").text("the default role AUDITOR was passed over").frame('N');
+  auto [noticed, told] =
+      test::open_scripted(test::joined({passed_over, test::ready({"notices"})}), asking({"notices"}));
+  REQUIRE_FALSE(noticed.notices().empty());
+  CHECK(noticed.notices().front().sqlstate == "01T03");
+}
+
+/// Verifies: [CLIENT Several servers] A refusal of 08T01 ends the
+/// connecting at once, as the server told it, the host after it never
+/// tried [PROTOCOL A refusal not to be retried].
+TEST_CASE("08T01 ends the connecting, no host after it tried") {
+  LIVE_OR_SKIP();
+  if (!test::sockets::available()) {
+    SKIP("no sockets for a server of the test's own on this platform");
+  }
+  const test::sockets::silent_server held{error_frame(-919, "08T01", "held for maintenance")};
+  const std::string uri =
+      "turborel://ann@127.0.0.1:" + std::to_string(held.port()) + "," + server_at() + "/?tls_mode=disable";
+  CHECK(failure_of([&uri] { static_cast<void>(turborel::settings::from_uri(uri).connect()); }) == "-919 08T01");
+}
+
+/// Verifies: [PROTOCOL Hello 'H'] A database of none signs in to the
+/// server's default; one the server does not serve is refused before the
+/// user is proved (08004); a role named is set as SET ROLE would, set again by a Reset,
+/// one granted neither to the user nor to PUBLIC refusing the login
+/// (0P000), one granted no more refusing a Reset; a ChangeUser naming a
+/// role sets it for the new user, a Reset setting it again, one not
+/// granted ending the connection, one naming none beginning with the new
+/// user's default role, not Hello's; a default role passed over is told
+/// by Notice 01T03 before Ready, and again after a Reset [PROTOCOL ChangeUser 'U'] [PROTOCOL Reset 'W']
+/// [PROTOCOL Opening a connection] [PROTOCOL Capabilities].
+TEST_CASE("a connection names its database and its role") {
+  LIVE_OR_SKIP();
+  test::live::once("CREATE ROLE CLERK");
+  test::live::once("GRANT CLERK TO PUBLIC");
+  const turborel::connection plain = test::live::trusted();
+  CHECK(plain.granted(turborel::capability::database));
+  CHECK(plain.granted(turborel::capability::role));
+  turborel::connect_options named;
+  named.database("").role("CLERK");
+  turborel::connection clerk = test::live::trusted(named);
+  CHECK(value_of(clerk, "VALUES CURRENT_ROLE") == "CLERK");
+  clerk.reset();
+  CHECK(value_of(clerk, "VALUES CURRENT_ROLE") == "CLERK");
+  turborel::connect_options nowhere;
+  nowhere.database("NO_SUCH_DATABASE");
+  CHECK(failure_of([&nowhere] { static_cast<void>(test::live::trusted(nowhere)); }).ends_with("08004"));
+  turborel::connect_options stranger;
+  stranger.role("NO_SUCH_ROLE");
+  CHECK(failure_of([&stranger] { static_cast<void>(test::live::trusted(stranger)); }) == "-104 0P000");
+  test::live::user("BOB", "bob secret");
+  turborel::mechanism trust = turborel::mechanism::trust();
+  turborel::connection changing = test::live::trusted();
+  changing.change_user("bob", trust, "CLERK");
+  CHECK(value_of(changing, "VALUES CURRENT_ROLE") == "CLERK");
+  changing.reset();
+  CHECK(value_of(changing, "VALUES CURRENT_ROLE") == "CLERK");
+  turborel::connection hello_role = test::live::trusted(named);
+  hello_role.change_user("bob", trust);
+  CHECK(value_of(hello_role, "VALUES COALESCE(CURRENT_ROLE, 'NONE')") != "CLERK");
+  CHECK(failure_of([&changing, &trust] { changing.change_user("bob", trust, "NO_SUCH_ROLE"); }).ends_with("0P000"));
+  CHECK(changing.lost());
+  test::live::once("CREATE ROLE AUDITOR");
+  test::live::user("CAROL", "carol secret");
+  test::live::once("GRANT AUDITOR TO CAROL");
+  test::live::once("ALTER USER CAROL DEFAULT ROLE AUDITOR");
+  test::live::once("REVOKE AUDITOR FROM CAROL RESTRICT");
+  turborel::connection carol = turborel::connection::connect(test::live::tcp(), "carol", trust);
+  const auto passed_over = [](const turborel::failure& notice) { return notice.sqlstate == "01T03"; };
+  CHECK(std::ranges::any_of(carol.notices(), passed_over));
+  carol.clear_notices();
+  carol.reset();
+  CHECK(std::ranges::any_of(carol.notices(), passed_over));
+  test::live::once("CREATE ROLE DESK");
+  test::live::once("GRANT DESK TO BOB");
+  turborel::connect_options desk;
+  desk.role("DESK");
+  turborel::connection at_desk = turborel::connection::connect(test::live::tcp(), "bob", trust, desk);
+  CHECK(value_of(at_desk, "VALUES CURRENT_ROLE") == "DESK");
+  test::live::once("REVOKE DESK FROM BOB RESTRICT");
+  CHECK(failure_of([&at_desk] { at_desk.reset(); }).ends_with("0P000"));
+  CHECK(at_desk.lost());
+}
+
+/// Verifies: [CLIENT Connecting] TLS 1.3 alone unless told, 1.2 too where
+/// it is; the key exchange groups offered as told, a name no group has or
+/// a version of neither refused before any connection (08001); a client
+/// certificate and key held in memory presented in place of files', by
+/// TLS settings and by connection settings, a second presented replacing
+/// the first for the connections made after [CLIENT Versions and key
+/// exchange] [CLIENT A certificate held in memory].
+TEST_CASE("TLS versions, key exchange and a certificate held in memory") {
+  CERTIFIED_OR_SKIP();
+  test::live::once(test::live::certificates_too);
+  turborel::mechanism password = turborel::mechanism::password(test::live::password);
+  turborel::tls x25519 = test::live::tls();
+  x25519.key_exchange("X25519");
+  const turborel::target by_x25519 =
+      turborel::target::over_tls("127.0.0.1", test::live::port, x25519, std::string{"localhost"});
+  CHECK(turborel::connection::connect(by_x25519, "ann", password).authorization() == "ANN");
+  turborel::tls bad = test::live::tls();
+  CHECK(failure_of([&bad] { bad.key_exchange("NO_SUCH_GROUP"); }).ends_with("08001"));
+  CHECK(failure_of([&bad] { bad.least_version("1.1"); }).ends_with("08001"));
+  bad.least_version("1.2");
+  const std::string chain = file_text("client.pem");
+  const std::string key = file_text("client.key");
+  turborel::tls held = test::live::tls();
+  held.present_pem(chain, key);
+  turborel::mechanism certificate = turborel::mechanism::certificate();
+  const turborel::target by_memory =
+      turborel::target::over_tls("127.0.0.1", test::live::port, held, std::string{"localhost"});
+  CHECK(turborel::connection::connect(by_memory, "ann", certificate).authorization() == "ANN");
+  turborel::settings settings = turborel::settings::from_uri(
+      "turborel://ann@localhost:" + std::to_string(test::live::port) +
+      "/?tls_mode=verify-full&tls_least_version=1.3&tls_key_exchange=X25519,SECP256R1&tls_roots=" +
+      test::live::path("ca.pem"));
+  CHECK(settings.get("tls_least_version") == "1.3");
+  settings.present_pem("no certificate", "no key");
+  CHECK_THROWS_AS(settings.connect(), turborel::error);
+  settings.present_pem(chain, key);
+  CHECK(settings.connect().authorization() == "ANN");
+}
+
+/// Verifies: [CLIENT The connection URI] A URI's path names the database,
+/// percent-encoded, as the setting `database` does, and `role` the role;
+/// TURBOREL_DATABASE and TURBOREL_ROLE give them from the environment
+/// [CLIENT Where settings come from].
+TEST_CASE("the database and the role come by URI, setting and environment") {
+  LIVE_OR_SKIP();
+  test::live::once("CREATE ROLE CLERK");
+  test::live::once("GRANT CLERK TO PUBLIC");
+  const turborel::settings by_path =
+      turborel::settings::from_uri("turborel://ann@" + server_at() + "/NO%5FSUCH?tls_mode=disable");
+  CHECK(by_path.get("database") == "NO_SUCH");
+  CHECK(failure_of([&by_path] { static_cast<void>(by_path.connect()); }).ends_with("08004"));
+  const turborel::settings by_uri =
+      turborel::settings::from_uri("turborel://ann@" + server_at() + "/?tls_mode=disable&role=CLERK");
+  CHECK(by_uri.get("role") == "CLERK");
+  turborel::connection conn = by_uri.connect();
+  CHECK(value_of(conn, "VALUES CURRENT_ROLE") == "CLERK");
+  CHECK_FALSE(
+      turborel::settings::from_uri("turborel://ann@" + server_at() + "/?tls_mode=disable").get("database").has_value());
+  turborel::options layer;
+  layer.set("host", "127.0.0.1").set("port", std::to_string(test::live::port)).set("user", "ann");
+  const turborel::settings from_environment =
+      turborel::settings::resolve(layer, [](std::string_view name) -> std::optional<std::string> {
+        if (name == "TURBOREL_DATABASE") {
+          return std::string{"SALES"};
+        }
+        if (name == "TURBOREL_ROLE") {
+          return std::string{"CLERK"};
+        }
+        return std::nullopt;
+      });
+  CHECK(from_environment.get("database") == "SALES");
+  CHECK(from_environment.get("role") == "CLERK");
+}

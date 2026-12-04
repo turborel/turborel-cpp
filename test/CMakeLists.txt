@@ -24,6 +24,7 @@ add_executable(
   pool.cpp
   agent.cpp
   debugger.cpp
+  signin.cpp
   faults.cpp
   standard.cpp
   datetime.cpp

@@ -301,6 +301,18 @@ public:
   ///   refusal, which ends the connection.
   void change_user(const std::string& user, mechanism& proof);
 
+  /// As change_user(user, proof), the new session setting `role` as SET
+  /// ROLE of it would, with `role` granted *(extension)*; a Reset after
+  /// sets it again.
+  /// @param user The user.
+  /// @param proof What proves the user.
+  /// @param role The role; empty for the new user's default role.
+  /// @throws turborel::error Of a role named without `role` granted (08006,
+  ///   sending nothing, the connection kept); of a role granted neither to
+  ///   the user nor to PUBLIC (0P000), or another refusal, which ends the
+  ///   connection.
+  void change_user(const std::string& user, mechanism& proof, const std::string& role);
+
   /// Sets attributes every later statement carries, read in SQL by
   /// QUERY_ATTRIBUTE(name), until set again; none clears them.
   /// @param attributes Each name, 1 to 64 bytes, and value, at most 1,024.

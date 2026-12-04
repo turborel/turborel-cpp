@@ -222,18 +222,29 @@ TEST_CASE("mechanisms and TLS settings refuse what they cannot take") {
 /// SCRAM is SCRAM-SHA-256-PLUS bound by the server's certificate, which a
 /// binding required shows: here TLS 1.2 is a proxy's of the test's own,
 /// by the server's own certificate and key, which passes on to the server
-/// over TLS of its own [PROTOCOL Mechanisms].
+/// over TLS of its own, the client set to take TLS 1.2 too, which it
+/// takes not unless told [PROTOCOL Mechanisms] [CLIENT Connecting].
 TEST_CASE("TLS 1.2 binds SCRAM by the server's certificate") {
   CERTIFIED_OR_SKIP();
+  test::live::once(test::live::tls12_too);
   if (!test::sockets::available()) {
     SKIP("no sockets for a proxy of the test's own on this platform");
   }
-  const test::sockets::tls12_proxy proxy{test::live::port, test::live::path("server.pem"),
-                                         test::live::path("server.key")};
   turborel::mechanism scram = turborel::mechanism::scram(test::live::password);
   scram.bind_channel(turborel::channel_binding::require);
+  {
+    const test::sockets::tls12_proxy refused{test::live::port, test::live::path("server.pem"),
+                                             test::live::path("server.key")};
+    const turborel::target alone =
+        turborel::target::over_tls("127.0.0.1", refused.port(), test::live::tls(), std::string{"localhost"});
+    CHECK_THROWS_AS(turborel::connection::connect(alone, "ann", scram), turborel::error);
+  }
+  const test::sockets::tls12_proxy proxy{test::live::port, test::live::path("server.pem"),
+                                         test::live::path("server.key")};
+  turborel::tls too = test::live::tls();
+  too.least_version("1.2");
   const turborel::target over_tls12 =
-      turborel::target::over_tls("127.0.0.1", proxy.port(), test::live::tls(), std::string{"localhost"});
+      turborel::target::over_tls("127.0.0.1", proxy.port(), too, std::string{"localhost"});
   CHECK(turborel::connection::connect(over_tls12, "ann", scram).authorization() == "ANN");
 }
 

@@ -51,11 +51,14 @@ wraps, raises it:
 | 00000 | 0 | success |
 | 01004 and the rest of class 01 | 0 | a warning: the completion's SQLSTATE, a condition, or a notice |
 | 01T01 | 0 | a notice: Reset or ChangeUser rolled back the transaction that was active |
+| 01T03 | 0 | a notice before Ready, or after Reset or ChangeUser: the user's default role was passed over |
 | 02000 | 100 | a query that returned no row |
 | 08001 | -919 | the SQL-agent's CONNECT of a server not reached |
 | 08003 | -919 | the debugger's attach to an ID of no connection the user may see |
 | 08004 | -919 | a server that refused the connection, as of another protocol version, or a login while the database reopens, to connect again; the SQL-agent's CONNECT a connector failed |
 | 08006 | -919 | the server ending the connection, as a session of an earlier run of the service |
+| 08T01 | -919 | the database held, the connection refused and never retried, no server after it tried |
+| 0P000 | -104 | a role named that is none, or granted neither to the user nor to PUBLIC, at login, ChangeUser or Reset, which ends the connection |
 | 0F001 | -301 | a locator no longer valid, freed or past its transaction |
 | 22021 | -301 | a character large object's octets that are not UTF-8, refused by the Append that sends them, or ending within a character where it is used |
 | 2200W | -301 | an XML value with no serialization, as an attribute standing alone, fetched |

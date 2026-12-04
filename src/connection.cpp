@@ -247,6 +247,10 @@ void connection::clear_notices() noexcept { trl_conn_clear_notices(get()); }
 
 void connection::reset() { detail::check_on(*this, trl_conn_reset(get())); }
 
+void connection::change_user(const std::string& user, mechanism& proof, const std::string& role) {
+  detail::check_on(*this, trl_conn_change_user_role(get(), user.c_str(), proof.get(), role.c_str()));
+}
+
 void connection::change_user(const std::string& user, mechanism& proof) {
   detail::check_on(*this, trl_conn_change_user(get(), user.c_str(), proof.get()));
 }

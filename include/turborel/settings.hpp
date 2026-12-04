@@ -65,6 +65,14 @@ inline constexpr std::string_view tls_certificate = "tls_certificate";
 inline constexpr std::string_view tls_key = "tls_key";
 /// The name the server's certificate is checked against.
 inline constexpr std::string_view server_name = "server_name";
+/// The least TLS version taken, 1.2 or 1.3.
+inline constexpr std::string_view tls_least_version = "tls_least_version";
+/// The key exchange groups offered, by commas, in order.
+inline constexpr std::string_view tls_key_exchange = "tls_key_exchange";
+/// The database signed in to *(extension)*.
+inline constexpr std::string_view database = "database";
+/// The role the session sets *(extension)*.
+inline constexpr std::string_view role = "role";
 } // namespace setting
 
 /// How a connection over TCP uses TLS [CLIENT TLS by mode].
@@ -235,6 +243,16 @@ public:
   /// @param host Which server, from 0.
   /// @return The password, or none.
   [[nodiscard]] std::optional<std::string> password_for(std::size_t host) const;
+
+  /// Presents a client certificate chain and key held in memory, as PEM
+  /// text, never written to a file, in place of `tls_certificate` and
+  /// `tls_key`, for the connections made after; a second call replaces
+  /// them. Text that is no certificate, or a key that does not fit it,
+  /// fails each connection made.
+  /// @param chain The chain's PEM text, the client's certificate first.
+  /// @param key The private key's PEM text.
+  /// @return The settings.
+  settings& present_pem(std::string_view chain, std::string_view key);
 
   /// The lookups of the SCRAM key cache every connection they make shares.
   /// @return Its hits and misses.

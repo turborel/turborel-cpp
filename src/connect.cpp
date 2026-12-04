@@ -63,6 +63,21 @@ tls& tls::trust_platform() {
   return *this;
 }
 
+tls& tls::present_pem(std::string_view chain, std::string_view key) {
+  detail::check(trl_tls_present_pem(get(), chain.data(), chain.size(), key.data(), key.size()), trl_tls_failure(get()));
+  return *this;
+}
+
+tls& tls::least_version(const std::string& version) {
+  detail::check(trl_tls_least_version(get(), version.c_str()), trl_tls_failure(get()));
+  return *this;
+}
+
+tls& tls::key_exchange(const std::string& groups) {
+  detail::check(trl_tls_key_exchange(get(), groups.c_str()), trl_tls_failure(get()));
+  return *this;
+}
+
 tls& tls::present(const std::string& chain, const std::string& key) {
   detail::check(trl_tls_present(get(), chain.c_str(), key.c_str()), trl_tls_failure(get()));
   return *this;
@@ -214,6 +229,16 @@ connect_options& connect_options::attribute(std::string_view name, std::string_v
 
 connect_options& connect_options::compress_from(std::size_t bytes) {
   made(trl_conn_options_compress_from(options_.get(), bytes));
+  return *this;
+}
+
+connect_options& connect_options::database(const std::string& name) {
+  made(trl_conn_options_database(options_.get(), name.c_str()));
+  return *this;
+}
+
+connect_options& connect_options::role(const std::string& name) {
+  made(trl_conn_options_role(options_.get(), name.c_str()));
   return *this;
 }
 

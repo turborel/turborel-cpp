@@ -24,7 +24,8 @@ version 1, which it speaks through turborel-c, the C driver it wraps, with no pr
 Its standard interface is RAII C++20 over turborel-c: owners that close what they hold, a connection let go of rolling back what it left open, failures thrown as exceptions, a query's rows as a range, datetimes in `std::chrono`. Beneath it is a low-level
 client built to do all that Turborel's own client library,
 turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS,
-SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, prepared statements and cursors,
+SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, TLS 1.3 with its key exchange
+groups, a database and a role named at sign-in, prepared statements and cursors,
 large objects, bulk copy by row or by column, import and export, settings from a URI, the
 environment and service and password files, several servers, pipelines
 and pools, and the routine debugger.

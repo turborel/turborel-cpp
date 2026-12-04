@@ -69,26 +69,37 @@ public:
   tls& trust_file(const std::string& path);
   tls& trust_platform();
   tls& present(const std::string& chain, const std::string& key);
+  tls& present_pem(std::string_view chain, std::string_view key);
+  tls& least_version(const std::string& version);
+  tls& key_exchange(const std::string& groups);
 };
 }
 ```
 
 ### DESCRIPTION
 
-Settings of TLS 1.2 and 1.3, made trusting no authority, checking the
-server's certificate and its name. `trust_file` trusts the authorities
+Settings of TLS 1.3 alone, made trusting no authority, checking the
+server's certificate and its name; `least_version("1.2")` takes TLS 1.2
+too. `key_exchange` names the groups offered, by commas, in order, of
+X25519MLKEM768, SECP256R1MLKEM768, MLKEM768, MLKEM1024, X25519,
+SECP256R1 and SECP384R1, X25519MLKEM768,X25519,SECP256R1,SECP384R1
+unless told; a group the platform's TLS library lacks, as one without
+ML-KEM lacks those, is left out. `trust_file` trusts the authorities
 of a PEM file; `trust_platform` the platform's: its store, or the files
 SSL_CERT_FILE and SSL_CERT_DIR name instead; both may be trusted.
 `present` presents a certificate chain and its key, of two PEM files, as
-the mechanism `certificate` needs. The settings are set before the first
+the mechanism `certificate` needs, and `present_pem` of PEM text held in
+memory, never written to a file. The settings are set before the first
 target made of them, which share them.
 
 ### ERRORS
 
 A file that cannot be read, a key that is not the certificate's, or a
 platform with no authorities fails with SQLCODE -919, SQLSTATE 08006,
-saying which. Of a turborel-c built with no TLS library, `tls()` fails
-with SQLCODE -900, SQLSTATE 0A000.
+saying which. A version of neither, or a group of no name, fails with
+-919, 08001, as does a list of groups the library has none of. Of a
+turborel-c built with no TLS library, `tls()` fails with SQLCODE -900,
+SQLSTATE 0A000.
 
 ## Mechanisms
 
@@ -202,6 +213,8 @@ public:
   connect_options& ask(std::string_view name);
   connect_options& attribute(std::string_view name, std::string_view value);
   connect_options& compress_from(std::size_t bytes);
+  connect_options& database(const std::string& name);
+  connect_options& role(const std::string& name);
   connect_options& timeouts(std::chrono::milliseconds connect, std::chrono::milliseconds read);
 };
 }
@@ -215,8 +228,10 @@ have no read timeout. `ask_none` asks for no capability, the protocol's
 first form; `ask` for one more, of the names `capability` holds.
 `attribute` adds a connection attribute, sent in Hello, which every
 server reads, granted or not; `compress_from` sets the shortest frame
-sent compressed, once compression is granted; `timeouts` sets both
-waits, zero being none.
+sent compressed, once compression is granted; `database` names the
+database signed in to, and `role` the role the session sets as SET ROLE
+would, each in Hello whether granted or not *(extension)*; `timeouts`
+sets both waits, zero being none.
 
 ### ERRORS
 
@@ -261,6 +276,7 @@ public:
   void ping();
   void reset();
   void change_user(const std::string& user, mechanism& proof);
+  void change_user(const std::string& user, mechanism& proof, const std::string& role);
   void set_query_attributes(const std::vector<std::pair<std::string, std::string>>& attributes);
   void on_notice(notice_handler handler);
   std::vector<failure> notices() const;
@@ -314,7 +330,9 @@ login: its transaction rolled back, told by notice 01T01, its prepared
 statements, cursors, a copy, temporary tables and settings gone, its
 user and cancel key kept. `change_user` authenticates the connection
 again as another user, whose session it then is, renewed as by Reset
-under a new cancel key; a refusal loses the connection.
+under a new cancel key, setting `role` if one is named, with `role`
+granted, and a Reset after setting it again; a refusal loses the
+connection.
 `set_query_attributes` sets attributes every later statement carries,
 read in SQL by QUERY_ATTRIBUTE(name), until set again; none clears them.
 
@@ -334,7 +352,12 @@ A secret mechanism over plain TCP fails with SQLCODE -919, SQLSTATE
 28000, before anything is sent; a server that cannot be reached, a reply
 that is malformed or longer than taken, or a wait that runs out loses
 the connection, -919, 08006; a login the server refuses gives the
-server's failure, of class 28 or 08, and ends the connection. A call that
+server's failure, of class 28 or 08, and ends the connection: a database
+it does not serve 08004, a role not granted 0P000. A refusal sent before
+Hello is read and given though Hello was not written. SQLSTATE 08T01,
+the database held, is given whole, never retried and no other server
+tried after it. A Notice before Ready, as 01T03 of a default role passed
+over, is kept as any notice is. A call that
 needs a capability not granted fails with -919, 08006, before it sends
 anything, the connection kept; a read timeout of a stream that bounds
 not itself, likewise. A commit that fails as the session ends gives its

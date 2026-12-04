@@ -15,6 +15,8 @@ nothing.
 | `host` | TURBOREL_HOST | The servers, by name or address, comma-separated; each may carry its port as `name:port`, an IPv6 address as `[address]:port`; a path names a Unix socket (on Windows, a named pipe) | `localhost` |
 | `port` | TURBOREL_PORT | The port of each host that carries none: one for all, or one each, comma-separated | 7422 |
 | `user` | TURBOREL_USER | The user to connect as | none: it must be given |
+| `database` | TURBOREL_DATABASE | The database signed in to, of those the server serves, an identifier; a URI's path names it *(extension)* | none: the server's default |
+| `role` | TURBOREL_ROLE | The role the session sets as it signs in, as SET ROLE would *(extension)* | none: the user's default role |
 | `password` | TURBOREL_PASSWORD | The user's password | the password file's |
 | `tls_mode` | TURBOREL_TLS_MODE | `disable`, `prefer`, `require`, `verify-ca` or `verify-full` | `prefer` |
 | `channel_binding` | | `disable`, `prefer` or `require` | `prefer` |
@@ -29,8 +31,11 @@ nothing.
 | `tls_system_roots` | | `true` to trust the platform's authorities too | `false` |
 | `tls_certificate`, `tls_key` | | PEM files of the client's certificate chain and key, to present | none |
 | `server_name` | | The name the server's certificate is checked against | the host's |
+| `tls_least_version` | | `1.2` or `1.3`, the least TLS version taken | `1.3` |
+| `tls_key_exchange` | | The key exchange groups offered, by commas, in order; those the platform's TLS lacks left out | `X25519MLKEM768,X25519,SECP256R1,SECP384R1` |
 
-A service file cannot set `service` or `service_file`. `~` is the home
+A service file cannot set `service` or `service_file`. A URI's path of
+more than one segment is refused. `~` is the home
 directory: HOME, or on Windows USERPROFILE. A setting the table has not,
 a word a setting does not take, or no user, is refused, SQLCODE -919,
 SQLSTATE 08001.

@@ -183,6 +183,11 @@ std::optional<std::string> settings::password_for(std::size_t host) const {
   return password;
 }
 
+settings& settings::present_pem(std::string_view chain, std::string_view key) {
+  detail::check(trl_settings_present_pem(settings_.get(), chain.data(), chain.size(), key.data(), key.size()));
+  return *this;
+}
+
 key_cache::lookups settings::key_cache_lookups() const noexcept {
   key_cache::lookups counted;
   trl_key_cache_lookups(trl_settings_key_cache(get()), &counted.hits, &counted.misses);

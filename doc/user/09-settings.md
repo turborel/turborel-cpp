@@ -103,9 +103,11 @@ anything is sent.
 
 A password is proved by SCRAM-SHA-256, never sent over plain TCP,
 SQLSTATE 28000 before anything is sent; with none, the certificate
-`tls_certificate` and `tls_key` name is presented, else the user is
-trusted. Every connection the same settings make shares one SCRAM key
-cache.
+`tls_certificate` and `tls_key` name is presented, or the one
+`present_pem` gives of memory, else the user is trusted. Every
+connection the same settings make shares one SCRAM key cache. A URI's
+path, or `database`, names the database signed in to, and `role` the
+role the session sets *(extension)*.
 
 ## Several servers and roles
 

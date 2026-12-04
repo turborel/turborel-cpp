@@ -124,6 +124,32 @@ public:
   /// @throws turborel::error If either cannot be read, or they do not fit.
   tls& present(const std::string& chain, const std::string& key);
 
+  /// Presents a certificate chain and its private key held in memory, as
+  /// PEM text, never written to a file, as present() presents files'.
+  /// @param chain The chain's PEM text, the client's certificate first.
+  /// @param key The private key's PEM text.
+  /// @return The settings.
+  /// @throws turborel::error If either cannot be read, they do not fit, or
+  ///   a target holds the settings.
+  tls& present_pem(std::string_view chain, std::string_view key);
+
+  /// The least version of TLS taken: "1.3", TLS 1.3 alone, unless told, or
+  /// "1.2", TLS 1.2 too.
+  /// @param version "1.2" or "1.3".
+  /// @return The settings.
+  /// @throws turborel::error Of another version (08001), or if a target
+  ///   holds the settings.
+  tls& least_version(const std::string& version);
+
+  /// The key exchange groups offered, by commas, in the order preferred;
+  /// unless told, X25519MLKEM768,X25519,SECP256R1,SECP384R1. A group the
+  /// TLS library lacks, as one without ML-KEM lacks those, is left out.
+  /// @param groups The groups.
+  /// @return The settings.
+  /// @throws turborel::error Of a name no group has, or of groups the
+  ///   library has none of (08001), or if a target holds the settings.
+  tls& key_exchange(const std::string& groups);
+
   /// turborel-c's settings.
   /// @return Them.
   [[nodiscard]] trl_tls* get() const noexcept { return tls_.get(); }
@@ -346,6 +372,21 @@ public:
   /// @param bytes The bytes.
   /// @return The options.
   connect_options& compress_from(std::size_t bytes);
+
+  /// The database the connection signs in to *(extension)*, Hello's tail
+  /// 21, which every server of this release reads; empty for the server's
+  /// default. One the server does not serve refuses the login (08004).
+  /// @param name The database.
+  /// @return The options.
+  connect_options& database(const std::string& name);
+
+  /// The role the session sets as it signs in, as SET ROLE of it would
+  /// *(extension)*, Hello's tail 22; empty for the user's default role.
+  /// One granted neither to the user nor to PUBLIC refuses the login
+  /// (0P000), and a Reset sets it again.
+  /// @param name The role.
+  /// @return The options.
+  connect_options& role(const std::string& name);
 
   /// How long a connection waits: `connect` to connect, begin TLS and for
   /// each step of the login, `read` for each read or write after. Zero is

@@ -180,7 +180,15 @@ A `turborel::tls` holds what TLS trusts and presents: the authorities of
 a PEM file, `trust_file`, the platform's, `trust_platform`, or both; and
 a certificate chain and its key to present, `present`. The platform's
 are its store, or the files SSL_CERT_FILE and SSL_CERT_DIR name instead.
-Every target made of the settings shares them.
+Every target made of the settings shares them. They take TLS 1.3 alone
+unless `least_version("1.2")` says otherwise, and `key_exchange` names
+the key exchange groups offered; `present_pem` presents a certificate
+and key held in memory, never written to a file.
+
+`connect_options` names the database to sign in to by `database`, of
+those the server serves, and the role the session sets by `role`
+*(extension)*; a database it does not serve is refused, SQLSTATE 08004,
+and a role not granted, 0P000.
 
 Over TLS 1.3, SCRAM binds its exchange by the keys TLS exports,
 `tls-exporter`; over TLS 1.2, by the server's certificate,
