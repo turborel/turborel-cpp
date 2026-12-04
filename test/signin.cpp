@@ -403,7 +403,9 @@ TEST_CASE("a server of TLS alone refuses a client in the clear") {
 /// Verifies: [CLIENT TLS by mode] `verify-full` is the mode unless one is
 /// named, and a connection it refuses says what to do, trust the authority
 /// by `tls_roots` or name a weaker `tls_mode`; with the run's authority
-/// trusted it connects. Channel binding is `require` for SCRAM over TLS
+/// trusted it connects; settings naming only a Unix socket connect with no
+/// authority named, as a socket uses no TLS. Channel binding is `require`
+/// for SCRAM over TLS
 /// that `verify-ca` or `verify-full` verifies, else `prefer` [CLIENT Where
 /// settings come from].
 TEST_CASE("verify-full is the default, and its refusal says what to do") {
@@ -421,6 +423,11 @@ TEST_CASE("verify-full is the default, and its refusal says what to do") {
   CHECK(refused.find("tls_mode") != std::string::npos);
   const turborel::settings trusting = turborel::settings::from_uri(bare + "?tls_roots=" + test::live::path("ca.pem"));
   CHECK(trusting.connect().authorization() == "ANN");
+  if (test::sockets::available()) {
+    turborel::options local;
+    local.set(turborel::setting::user, "ann").set(turborel::setting::host, test::live::path("turborel.sock"));
+    CHECK(turborel::settings::resolve(local).connect().authorization() == "ANN");
+  }
 }
 
 /// Verifies: [CLIENT Several servers] A round of the hosts that kept none,
