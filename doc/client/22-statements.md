@@ -354,11 +354,10 @@ cursor left there and open, the batch empty of SQLSTATE 02000. Under
 autocommit with `fetch-ends`, a scrollable cursor's transaction ends at
 its Close alone. A cursor is forward-only unless opened scrollable.
 
-A cursor, forward or scrollable, left open when its transaction ends
-fails its next fetch with SQLSTATE 24000, and the server holds it open
-until a Close, so an Execute of its statement fails likewise
-(turborel#119): the cursor sends that Close as the fetch fails, so its
-statement opens again at once.
+A transaction's end, whatever ends it, closes every cursor opened in it,
+forward or scrollable: its next fetch fails with SQLSTATE 24000, the
+cursor then open no more, and an Execute of its statement opens it anew,
+with no Close needed.
 
 ### ERRORS
 

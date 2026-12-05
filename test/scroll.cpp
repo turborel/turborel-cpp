@@ -15,6 +15,7 @@
 #include <turborel/result.hpp>
 #include <turborel/statement.hpp>
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -104,9 +105,9 @@ TEST_CASE("a scrollable cursor's requests are the samples'") {
 /// SQLSTATE 02000, and leaves the cursor open until it is closed; under
 /// autocommit with `fetch-ends`, its transaction ends at its Close alone;
 /// a statement not a query opened so runs as any Execute, its tail 23 left
-/// aside; a cursor, scrollable or forward, whose transaction ended fails
-/// its Fetch with 24000 and is closed, so its statement opens again at once
-/// (turborel#119); a move
+/// aside; a transaction's end, by COMMIT or ROLLBACK, closes every cursor
+/// opened in it, scrollable or forward, its Fetch failing with 24000 and
+/// its statement's Execute opening it anew with no Close; a move
 /// of a cursor not scrollable is refused (SQLSTATE 42000), the cursor left
 /// open where it was [PROTOCOL Fetch 'F'] [PROTOCOL Execute 'E'].
 TEST_CASE("a scrollable cursor moves by each orientation") {
@@ -161,18 +162,19 @@ TEST_CASE("a scrollable cursor moves by each orientation") {
   CHECK(first_of(forward.fetch({turborel::orientation::next}, 1)) == 4);
   forward.close();
   static_cast<void>(conn.query("ROLLBACK"));
-  turborel::cursor held = turborel::cursor::open_scrollable(conn, ten, turborel::params{}, 2);
-  static_cast<void>(conn.query("COMMIT"));
-  CHECK(failure_of([&held] { static_cast<void>(held.fetch({turborel::orientation::first}, 1)); }).ends_with("24000"));
-  turborel::cursor again = turborel::cursor::open_scrollable(conn, ten, turborel::params{}, 2);
-  CHECK(first_of(again.batch()) == 1);
-  again.close();
-  static_cast<void>(conn.query("ROLLBACK"));
-  turborel::cursor kept = turborel::cursor::open(conn, ten, turborel::params{}, 2);
-  static_cast<void>(conn.query("COMMIT"));
-  CHECK(failure_of([&kept] { static_cast<void>(kept.fetch(2)); }).ends_with("24000"));
-  turborel::cursor reopened = turborel::cursor::open(conn, ten, turborel::params{}, 2);
-  CHECK(first_of(reopened.batch()) == 1);
-  reopened.close();
-  static_cast<void>(conn.query("ROLLBACK"));
+  for (const std::string_view end : {"COMMIT", "ROLLBACK"}) {
+    for (const bool scroll : {false, true}) {
+      CAPTURE(end, scroll);
+      turborel::cursor ended = scroll ? turborel::cursor::open_scrollable(conn, ten, turborel::params{}, 2)
+                                      : turborel::cursor::open(conn, ten, turborel::params{}, 2);
+      static_cast<void>(conn.query(std::string{end}));
+      CHECK(failure_of([&ended] { static_cast<void>(ended.fetch(2)); }).ends_with("24000"));
+      CHECK_FALSE(ended.more());
+      turborel::cursor anew = scroll ? turborel::cursor::open_scrollable(conn, ten, turborel::params{}, 2)
+                                     : turborel::cursor::open(conn, ten, turborel::params{}, 2);
+      CHECK(first_of(anew.batch()) == 1);
+      anew.close();
+      static_cast<void>(conn.query("ROLLBACK"));
+    }
+  }
 }

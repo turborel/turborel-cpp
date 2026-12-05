@@ -193,10 +193,11 @@ private:
   /// Closes the cursor if it is open, throwing nothing.
   void close_quietly() noexcept;
 
-  /// Closes a cursor whose fetch failed with 24000, its transaction ended,
-  /// which the server holds open until a Close (turborel#119).
-  /// @param failed Whether the fetch failed.
-  void close_if_ended(bool failed) noexcept;
+  /// Ends a fetch of `status`: throws its failure, a cursor whose
+  /// transaction ended, of 24000, then taken as open no more.
+  /// @param status turborel-c's status, as an int.
+  /// @throws turborel::error The fetch's failure.
+  void fetched(int status);
 
   connection* conn_;
   const statement* statement_;

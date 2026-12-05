@@ -7,13 +7,13 @@
 #include "connection_state.hpp"
 
 #include <turborel/connection.hpp>
+#include <turborel/error.hpp>
 #include <turborel/params.hpp>
 #include <turborel/result.hpp>
 #include <turborel/statement.hpp>
 #include <turborel/turborel.h>
 
 #include <cstdint>
-#include <string_view>
 #include <utility>
 
 namespace turborel {
@@ -75,8 +75,7 @@ const result& cursor::fetch(scroll_to to, std::uint32_t rows) {
   const trl_move move{.orientation = static_cast<trl_orientation>(to.how), .offset = to.offset};
   const trl_status status = trl_cursor_fetch_scrolled(conn_->get(), c_cursor(*statement_, number_), move, rows, &made);
   result next{made};
-  close_if_ended(status != TRL_OK);
-  detail::check_on(*conn_, status);
+  fetched(status);
   batch_ = std::move(next);
   open_ = scrollable_ || batch_.more();
   return batch_;
@@ -102,14 +101,17 @@ cursor& cursor::operator=(cursor&& other) noexcept {
 
 cursor::~cursor() { close_quietly(); }
 
-void cursor::close_if_ended(bool failed) noexcept {
-  // A cursor whose transaction ended while it was open, forward or
-  // scrollable, is held open by the server, so its Fetch fails with 24000
-  // and an Execute of its statement fails likewise until a Close
-  // (turborel#119): it is closed here, so the statement can be executed
-  // again.
-  if (failed && !conn_->lost() && std::string_view{trl_failure_sqlstate(trl_conn_failure(conn_->get()))} == "24000") {
-    close_quietly();
+void cursor::fetched(int status) {
+  try {
+    detail::check_on(*conn_, static_cast<trl_status>(status));
+  } catch (const error& e) {
+    // A transaction's end closes every cursor opened in it, so a Fetch of
+    // one fails with 24000 and the cursor is open no more, as Turborel's
+    // decision 3680 has it; its statement's Execute opens it anew.
+    if (e.sqlstate() == "24000") {
+      open_ = false;
+    }
+    throw;
   }
 }
 
@@ -126,8 +128,7 @@ const result& cursor::fetch(std::uint32_t rows) {
   trl_result* made = nullptr;
   const trl_status status = trl_cursor_fetch(conn_->get(), c_cursor(*statement_, number_), rows, &made);
   result next{made};
-  close_if_ended(status != TRL_OK);
-  detail::check_on(*conn_, status);
+  fetched(status);
   batch_ = std::move(next);
   open_ = scrollable_ || batch_.more();
   return batch_;
