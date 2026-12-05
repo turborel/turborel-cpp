@@ -504,9 +504,6 @@ Where turborel-client is inconsistent, every Turborel driver decides
 alike, and this driver takes turborel-c's decisions, as it takes its
 codec:
 
-- Value tags 18 and 19 are refused as a value's failure, SQLCODE -916,
-  SQLSTATE TB916, the request failed and the connection kept, where
-  turborel-protocol reads them.
 - Connection attributes past their bounds (32, a name of 64 bytes, a
   value of 1024) are refused before sending, SQLCODE -919, SQLSTATE
   08006, the connection kept, where turborel-client sends them and the
@@ -597,7 +594,7 @@ checkout with nothing installed, as CI does. A commit, not a tag, because
 turborel-c has no tags during the alpha and a tag can be moved; it is no
 cache variable, so a build made before it moved takes the new one, and
 CMake's `FETCHCONTENT_SOURCE_DIR_TURBOREL` builds a checkout of one's own
-instead. The commit is 7a9f8cca, turborel-c's main with its milestones
+instead. The commit is 742db570, turborel-c's main with its milestones
 M1 to M8 done and the gaps this driver found closed. The installed
 package of the driver finds turborel-c the same way
 (`find_dependency(turborel <version> EXACT CONFIG)`).
@@ -725,7 +722,7 @@ Windows, turborel-c builds one in from a pinned release (its
 #### D18. The sample frames are a copy, pinned at a Turborel commit
 
 `test/fixtures/05-protocol-frames.tsv` is Turborel's
-`doc/client/05-protocol-frames.tsv` copied at 3bcad7bf, the commit the
+`doc/client/05-protocol-frames.tsv` copied at 0b9659c8, the commit the
 headings (D6) are pinned at. A copy, rather than reading it from a
 checkout of Turborel, so the tests are the same on every machine and in
 CI with no checkout of Turborel at all; a new copy comes in a commit of

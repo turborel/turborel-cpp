@@ -25,7 +25,7 @@ Its standard interface is RAII C++20 over turborel-c: owners that close what the
 client built to do all that Turborel's own client library,
 turborel-client, does: TCP, Unix sockets and Windows named pipes, TLS,
 SCRAM-SHA-256 and SCRAM-SHA-256-PLUS, TLS 1.3 with its key exchange
-groups, a database and a role named at sign-in, prepared statements and cursors,
+groups, a database and a role named at sign-in, prepared statements and cursors, scrollable ones too,
 large objects, bulk copy by row or by column, import and export, settings from a URI, the
 environment and service and password files, several servers, pipelines
 and pools, and the routine debugger.

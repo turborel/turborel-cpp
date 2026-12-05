@@ -68,9 +68,17 @@ wraps, raises it:
 | 24000 | -501 | a cursor opened that is open, or fetched, closed or deallocated that is not, or a statement deallocated whose cursor is open |
 | 26000 | -921 | a statement executed or deallocated that is deallocated, or unknown to the session, as after a reset |
 | 28000 | -919 | a login or a ChangeUser refused, which ends the connection |
+| 40000, 40001 | -913 | the transaction rolled back, as of a serialization failure; never run again on the driver's own |
 | 40002 | -913 | a commit that failed a deferred constraint, the transaction rolled back |
 | 42000 | -104 | a breakpoint in a routine the user neither owns nor holds DEBUG on |
+| TB911 | -911 | a conflict with another transaction: the statement undone, the transaction going on |
+| TB912 | -912 | refused by the transaction policy |
+| TB914 | -914 | a table damaged by a change that could not be undone |
+| TB915 | -915 | a file that could not be read, written or synced |
+| TB918 | -918 | a memory budget spent, a buffer pool with no frame free, a recursion past EXECUTOR.MAX_ITERATIONS, or a user's STATEMENT LIMIT reached |
 | TB920 | -920 | a statement cancelled |
+| TBR04 | -917 | a member removed from its replica group: it serves nothing, the connection lost and the server passed for the next host |
+| TBS01 | -917 | a database whose store a newer opener took: it serves nothing, the connection lost and the server passed for the next host |
 | TBD01 | -910 | a debugger's action the target's state does not allow, as a resume of a target not paused, or a second attach |
 | TBR01 | -920 | a replica that had not applied the log position REPLICATION.READ_AFTER names in time |
 

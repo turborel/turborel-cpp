@@ -307,10 +307,17 @@ SQLCODE -921 (SQLSTATE 26000): there is no prepared statement 1 [ISO/IEC 9075:19
 namespace turborel {
 inline constexpr std::uint32_t default_batch_rows = 1000;
 
+enum class orientation : std::uint8_t { next, prior, first, last, absolute, relative };
+struct scroll_to { orientation how{orientation::next}; std::int64_t offset{}; };
+
 class cursor {
 public:
   static cursor open(connection& conn, const statement& prepared, const params& values = params{},
                      std::uint32_t rows = default_batch_rows, std::uint32_t number = 0);
+  static cursor open_scrollable(connection& conn, const statement& prepared, const params& values = params{},
+                                std::uint32_t rows = default_batch_rows, std::uint32_t number = 0);
+  const result& fetch(scroll_to to, std::uint32_t rows = default_batch_rows);
+  bool scrollable() const noexcept;
   const result& batch() const noexcept;
   bool more() const noexcept;
   const result& fetch(std::uint32_t rows = default_batch_rows);
@@ -337,12 +344,30 @@ valid until the iterator moves past its batch. Under autocommit with
 `fetch-ends`, the fetch of the last row commits, close commits, and rows
 that fail roll the transaction back.
 
+With `scroll` *(extension)*, `open_scrollable` opens a query's cursor
+scrollable: read-only, open past its last row until it is closed or its
+transaction ends. `fetch({how, offset}, rows)` moves it first, `next`,
+`prior`, `first`, `last`, `absolute` to the offset's row, from the last
+if it is negative, or `relative` by the offset, and sends the row moved
+to first. A move before the first row or after the last finds none, the
+cursor left there and open, the batch empty of SQLSTATE 02000. Under
+autocommit with `fetch-ends`, a scrollable cursor's transaction ends at
+its Close alone. A cursor is forward-only unless opened scrollable.
+
+A cursor, forward or scrollable, left open when its transaction ends
+fails its next fetch with SQLSTATE 24000, and the server holds it open
+until a Close, so an Execute of its statement fails likewise
+(turborel#119): the cursor sends that Close as the fetch fails, so its
+statement opens again at once.
+
 ### ERRORS
 
 A cursor already open, of the statement and number, fails with SQLCODE
 -501, SQLSTATE 24000; one not open fails `fetch` and `close` likewise. A
 number other than 0 without `cursors` fails with -919, 08006, before
-sending.
+sending. A move of a cursor not scrollable fails with SQLSTATE 42000,
+the cursor left open where it was; a scrollable cursor or a move other
+than `next` without `scroll` fails with -919, 08006, before sending.
 
 ### EXAMPLES
 

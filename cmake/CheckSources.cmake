@@ -17,7 +17,7 @@ endif()
 set(max_lines 600)
 
 # RULES.md D6: the headings a citation may name, those of Turborel's
-# documents at the commit CONFORMANCE.md names, 3bcad7bf, their titles
+# documents at the commit CONFORMANCE.md names, 0b9659c8, their titles
 # among them. `[PROTOCOL <heading>]` names one of The Native Protocol,
 # doc/client/05-protocol.md, where Lob 'L' is printed twice.
 set(protocol_headings
@@ -42,7 +42,7 @@ set(client_headings
     "Connection Settings, Pipelines and Pools" "Connecting by settings" "Where settings come from" "The connection URI" "The service file"
     "The password file" "Several servers" "TLS by mode" "Versions and key exchange"
     "A certificate held in memory" "What the certificate says" "Replacing credentials" "Pipelines" "Pools"
-    "The SCRAM key cache" "See also")
+    "The SCRAM key cache" "Transactions over ranges" "See also")
 
 # Spelt in parts, so this file does not break its own rules.
 string(CONCAT open_work "TO" "DO")

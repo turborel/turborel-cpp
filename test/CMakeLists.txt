@@ -25,6 +25,8 @@ add_executable(
   agent.cpp
   debugger.cpp
   signin.cpp
+  scroll.cpp
+  timeouts.cpp
   faults.cpp
   standard.cpp
   datetime.cpp

@@ -92,6 +92,8 @@ inline constexpr std::string_view columns = "columns";
 inline constexpr std::string_view database = "database";
 /// The role Hello and ChangeUser name, tail 22 *(extension)*.
 inline constexpr std::string_view role = "role";
+/// Scrollable cursors, tails 23 and 24 *(extension)*.
+inline constexpr std::string_view scroll = "scroll";
 } // namespace capability
 
 /// TLS settings: the certificate authorities trusted, and the certificate

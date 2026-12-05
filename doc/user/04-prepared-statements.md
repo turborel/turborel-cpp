@@ -118,6 +118,12 @@ fetch commits, and closing it commits, as [Transactions](05-transactions.md)
 says. A statement whose cursor is open is not deallocated, SQLSTATE
 24000.
 
+A cursor opened by `cursor::open_scrollable` moves back as well as on,
+with `scroll` *(extension)*: `fetch({orientation::prior})`, `first`,
+`last`, `absolute` and `relative` move it before its rows are sent, the
+row moved to first, and it stays open past its last row until it is
+closed. A cursor is forward-only unless opened so.
+
 ## A CALL's output parameters
 
 A CALL's statement takes its input parameters alone; each `?` of an OUT

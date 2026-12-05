@@ -13,6 +13,7 @@
 #include <turborel/turborel.h>
 
 #include <cstdint>
+#include <string_view>
 #include <utility>
 
 namespace turborel {
@@ -55,9 +56,35 @@ cursor cursor::open(connection& conn, const statement& prepared, const params& v
   return opened;
 }
 
+cursor cursor::open_scrollable(connection& conn, const statement& prepared, const params& values, std::uint32_t rows,
+                               std::uint32_t number) {
+  trl_result* made = nullptr;
+  const trl_status status =
+      trl_cursor_open_scrollable(conn.get(), c_cursor(prepared, number), values.get(), rows, &made);
+  result first{made};
+  detail::check_on(conn, status);
+  cursor opened{conn, prepared, number, std::move(first)};
+  opened.rows_ = rows;
+  opened.scrollable_ = true;
+  opened.open_ = true;
+  return opened;
+}
+
+const result& cursor::fetch(scroll_to to, std::uint32_t rows) {
+  trl_result* made = nullptr;
+  const trl_move move{.orientation = static_cast<trl_orientation>(to.how), .offset = to.offset};
+  const trl_status status = trl_cursor_fetch_scrolled(conn_->get(), c_cursor(*statement_, number_), move, rows, &made);
+  result next{made};
+  close_if_ended(status != TRL_OK);
+  detail::check_on(*conn_, status);
+  batch_ = std::move(next);
+  open_ = scrollable_ || batch_.more();
+  return batch_;
+}
+
 cursor::cursor(cursor&& other) noexcept
     : conn_{other.conn_}, statement_{other.statement_}, number_{other.number_}, rows_{other.rows_},
-      batch_{std::move(other.batch_)}, open_{std::exchange(other.open_, false)} {}
+      batch_{std::move(other.batch_)}, open_{std::exchange(other.open_, false)}, scrollable_{other.scrollable_} {}
 
 cursor& cursor::operator=(cursor&& other) noexcept {
   if (this != &other) {
@@ -68,11 +95,23 @@ cursor& cursor::operator=(cursor&& other) noexcept {
     rows_ = other.rows_;
     batch_ = std::move(other.batch_);
     open_ = std::exchange(other.open_, false);
+    scrollable_ = other.scrollable_;
   }
   return *this;
 }
 
 cursor::~cursor() { close_quietly(); }
+
+void cursor::close_if_ended(bool failed) noexcept {
+  // A cursor whose transaction ended while it was open, forward or
+  // scrollable, is held open by the server, so its Fetch fails with 24000
+  // and an Execute of its statement fails likewise until a Close
+  // (turborel#119): it is closed here, so the statement can be executed
+  // again.
+  if (failed && !conn_->lost() && std::string_view{trl_failure_sqlstate(trl_conn_failure(conn_->get()))} == "24000") {
+    close_quietly();
+  }
+}
 
 void cursor::close_quietly() noexcept {
   if (open_ && !conn_->lost()) {
@@ -87,9 +126,10 @@ const result& cursor::fetch(std::uint32_t rows) {
   trl_result* made = nullptr;
   const trl_status status = trl_cursor_fetch(conn_->get(), c_cursor(*statement_, number_), rows, &made);
   result next{made};
+  close_if_ended(status != TRL_OK);
   detail::check_on(*conn_, status);
   batch_ = std::move(next);
-  open_ = batch_.more();
+  open_ = scrollable_ || batch_.more();
   return batch_;
 }
 

@@ -121,11 +121,10 @@ TEST_CASE("a malformed frame fails the connection") {
   CHECK(failing(test::frame("complete-every"), 16) == "-919 08006");
 }
 
-/// Verifies: [PROTOCOL Values and fields] A flag other than 0 or 1, and a
-/// count larger than what follows, fail the connection; a value whose body
-/// cannot be taken, in a frame read whole, fails its request alone with
-/// that value's error, not of class 08, the rest of its replies read past,
-/// and the connection goes on [CLIENT Running statements].
+/// Verifies: [PROTOCOL Values and fields] A flag other than 0 or 1, a
+/// count larger than what follows, and a value of tag 18 or 19, the large
+/// object types' tags no value has, fail the connection (SQLSTATE 08006)
+/// [PROTOCOL Values] [CLIENT Running statements].
 TEST_CASE("a malformed field fails, a value's failure is its request's") {
   for (const test::bytes& reply :
        {test::writer{}.u32(0).text("00000").u8(2).frame('K'), test::writer{}.u32(0xFFFF'FFFFU).frame('B')}) {
@@ -143,9 +142,8 @@ TEST_CASE("a malformed field fails, a value's failure is its request's") {
                                                 test::frame("complete"),
                                             }),
                                             asking({}));
-  CHECK(failure_of([&conn] { static_cast<void>(conn.query("VALUES 1")); }) == "-916 TB916");
-  CHECK_FALSE(conn.lost());
-  CHECK(conn.query("COMMIT").sqlstate() == "00000");
+  CHECK(failure_of([&conn] { static_cast<void>(conn.query("VALUES 1")); }) == "-919 08006");
+  CHECK(conn.lost());
 }
 
 /// Verifies: [PROTOCOL Compressed frames] Granted `compression`, a frame
@@ -313,7 +311,7 @@ bool wrote(const test::bytes& written, std::size_t at, const std::string& name) 
 } // namespace
 
 /// Verifies: [PROTOCOL Sample frames] Every line of the sample frames' file,
-/// copied at 3bcad7bf, is read as the page lays it out; each server
+/// copied at 0b9659c8, is read as the page lays it out; each server
 /// sample of a data type or a value is read through the driver by
 /// turborel-c's codec, which turborel-c's own tests check frame by frame;
 /// the client frames of Ping, a Query under autocommit and Terminate are
@@ -321,7 +319,7 @@ bool wrote(const test::bytes& written, std::size_t at, const std::string& name) 
 /// inflated to its 64 rows (the compressed frames' test).
 TEST_CASE("the sample frames read and written through the driver") {
   const std::map<std::string, test::sample>& all = test::samples();
-  CHECK(all.size() == 173);
+  CHECK(all.size() == 176);
   const std::map<std::string, std::size_t, std::less<>> columns_of{
       {"description-empty", 0},
       {"description-declared", 7},

@@ -15,6 +15,7 @@
 #include <turborel/result.hpp>
 #include <turborel/settings.hpp>
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -464,5 +465,23 @@ TEST_CASE("a login refused while the database reopens is tried again") {
     CHECK(failure_of([&uri] { static_cast<void>(turborel::settings::from_uri(uri).connect()); }).ends_with("08T02"));
     CHECK(std::chrono::steady_clock::now() - began < std::chrono::seconds{5});
     CHECK(always.accepted() > 1);
+  }
+}
+
+/// Verifies: [CLIENT Several servers] A server that answers TBS01, its
+/// database fenced, or TBR04, a member removed from its group, is passed
+/// for the next host, as one gone, and sent nothing more
+/// [PROTOCOL Errors and notices].
+TEST_CASE("a server whose database serves nothing is passed for the next") {
+  LIVE_OR_SKIP();
+  if (!test::sockets::available()) {
+    SKIP("no sockets for a server of the test's own on this platform");
+  }
+  for (const std::string_view gone : {"TBS01", "TBR04"}) {
+    CAPTURE(gone);
+    const test::sockets::refusing_server fenced{error_frame(-917, gone, "the database serves nothing")};
+    const std::string uri =
+        "turborel://ann@127.0.0.1:" + std::to_string(fenced.port()) + "," + server_at() + "/?tls_mode=disable";
+    CHECK(turborel::settings::from_uri(uri).connect().authorization() == "ANN");
   }
 }

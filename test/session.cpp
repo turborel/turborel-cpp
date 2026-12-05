@@ -12,6 +12,7 @@
 #include <turborel/error.hpp>
 #include <turborel/result.hpp>
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -81,8 +82,9 @@ TEST_CASE("a connection asks for every capability but compression") {
   CHECK(every.granted(turborel::capability::columns));
   CHECK(every.granted(turborel::capability::database));
   CHECK(every.granted(turborel::capability::role));
+  CHECK(every.granted(turborel::capability::scroll));
   CHECK_FALSE(every.granted(turborel::capability::compression));
-  CHECK(granted.size() == 23);
+  CHECK(granted.size() == 24);
   turborel::connection none = test::live::trusted(asking({}));
   CHECK(none.granted().empty());
   CHECK(none.query("VALUES 1").at(0).get<std::int64_t>(0) == 1);
@@ -458,4 +460,94 @@ TEST_CASE("a commit in doubt is given whole, never sent again") {
   CHECK(once == hello + 5 + length);
   CHECK_THROWS_AS(conn.query("VALUES 1"), turborel::error);
   CHECK(stream->written().size() == once);
+}
+
+namespace {
+
+/// An Error of `sqlcode`, `sqlstate` and `message`, a transaction still
+/// active after it if `active`, of no tail.
+test::bytes error_of(std::int32_t sqlcode, std::string_view sqlstate, std::string_view message, bool active) {
+  return test::writer{}
+      .u32(static_cast<std::uint32_t>(sqlcode))
+      .text(sqlstate)
+      .text(message)
+      .u8(0)
+      .u8(0)
+      .u8(active ? 1 : 0)
+      .frame('E');
+}
+
+/// What a failure the server sent left of the connection.
+struct left {
+  /// The failure as given, its SQLCODE and SQLSTATE.
+  std::string given;
+  /// Whether the connection was lost.
+  bool lost;
+  /// Whether a transaction was still active.
+  bool active;
+  /// Whether the next call sent nothing.
+  bool next_sent_nothing;
+};
+
+/// A statement answered by `error`, and what it left.
+left after(const test::bytes& error) {
+  auto [conn, stream] = test::open_scripted(test::joined({test::ready({}), error, test::frame("complete")}),
+                                            turborel::connect_options{}.ask_none());
+  const std::string given = failure_of([&conn] { static_cast<void>(conn.query("UPDATE T SET K = 1")); });
+  const bool lost = conn.lost();
+  const bool active = conn.in_transaction();
+  const std::size_t before = stream->written().size();
+  static_cast<void>(failure_of([&conn] { static_cast<void>(conn.query("VALUES 1")); }));
+  return left{.given = given, .lost = lost, .active = active, .next_sent_nothing = stream->written().size() == before};
+}
+
+} // namespace
+
+/// Verifies: [PROTOCOL Errors and notices] Each failure is given whole, as
+/// the server sent it, and never run again on the driver's own: TBS01 and
+/// TBR04 (SQLCODE -917), a database that serves nothing, lose the
+/// connection, nothing sent on it after; class 40 ends the transaction,
+/// the connection kept; TB911 undoes the statement alone, the transaction
+/// going on; TB918, TB910, TB912, TB914, TB915 and TB916 keep the
+/// connection; class 25 leaves the transaction as the Error's active flag
+/// says.
+TEST_CASE("each failure leaves the connection and transaction as it says") {
+  for (const std::string_view gone : {"TBS01", "TBR04"}) {
+    CAPTURE(gone);
+    const left fenced = after(error_of(-917, gone, "the database serves nothing", false));
+    CHECK(fenced.given == "-917 " + std::string{gone});
+    CHECK(fenced.lost);
+    CHECK(fenced.next_sent_nothing);
+  }
+  for (const std::string_view rolled_back : {"40000", "40001", "40002"}) {
+    CAPTURE(rolled_back);
+    const left ended = after(error_of(-913, rolled_back, "the transaction was rolled back", false));
+    CHECK(ended.given == "-913 " + std::string{rolled_back});
+    CHECK_FALSE(ended.lost);
+    CHECK_FALSE(ended.active);
+  }
+  const left conflict = after(error_of(-911, "TB911", "the statement was undone", true));
+  CHECK(conflict.given == "-911 TB911");
+  CHECK_FALSE(conflict.lost);
+  CHECK(conflict.active);
+  for (const auto& [sqlcode, sqlstate] : std::vector<std::pair<std::int32_t, std::string_view>>{
+           {-918, "TB918"},
+           {-910, "TB910"},
+           {-912, "TB912"},
+           {-914, "TB914"},
+           {-915, "TB915"},
+           {-916, "TB916"},
+       }) {
+    CAPTURE(sqlstate);
+    const left kept = after(error_of(sqlcode, sqlstate, "the statement failed", true));
+    CHECK(kept.given == std::to_string(sqlcode) + " " + std::string{sqlstate});
+    CHECK_FALSE(kept.lost);
+    CHECK(kept.active);
+  }
+  const left read_only = after(error_of(-917, "25006", "the transaction is read-only", true));
+  CHECK_FALSE(read_only.lost);
+  CHECK(read_only.active);
+  const left no_transaction = after(error_of(-917, "25000", "no transaction", false));
+  CHECK_FALSE(no_transaction.lost);
+  CHECK_FALSE(no_transaction.active);
 }
