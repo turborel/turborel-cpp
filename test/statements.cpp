@@ -213,6 +213,45 @@ TEST_CASE("exact numbers of 38 digits are kept, 39 refused") {
   CHECK(conn.query("VALUES 1/3").at(0).get<turborel::decimal>(0).to_string() == "0.333333");
 }
 
+/// Verifies: [CLIENT Prepared statements] A string parameter compared with a
+/// column is never cut to the column's length, characters or octets: an
+/// over-long one matches nothing and warns nothing; one of the longest of
+/// its kind, 32767 characters or octets, is taken and matches nothing, one
+/// longer refused (SQLSTATE 07006), the connection kept; an INSERT into a shorter column still cuts it, warning 01004.
+TEST_CASE("a string parameter compared is never cut") {
+  LIVE_OR_SKIP();
+  turborel::connection conn = test::live::trusted();
+  table(conn, "SC", "C VARCHAR(5), B VARBINARY(4)");
+  static_cast<void>(conn.query("INSERT INTO SC VALUES ('abcde', X'01020304')"));
+  static_cast<void>(conn.query("COMMIT"));
+  const std::vector<std::byte> longer(6, std::byte{1});
+  CHECK(conn.query("SELECT C FROM SC WHERE C = ?", "abcdefgh").empty());
+  CHECK_FALSE(conn.warning().has_value());
+  CHECK(conn.query("SELECT C FROM SC WHERE B = ?", std::span<const std::byte>{longer}).empty());
+  CHECK_FALSE(conn.warning().has_value());
+  const std::string longest(32767, 'x');
+  CHECK(conn.query("SELECT C FROM SC WHERE C = ?", longest).empty());
+  const std::vector<std::byte> most(32767, std::byte{7});
+  CHECK(conn.query("SELECT C FROM SC WHERE B = ?", std::span<const std::byte>{most}).empty());
+  const std::string too_long(32768, 'x');
+  try {
+    static_cast<void>(conn.query("SELECT C FROM SC WHERE C = ?", too_long));
+    FAIL("a string past the longest was taken");
+  } catch (const turborel::error& e) {
+    CHECK(e.sqlcode() == -921);
+    CHECK(e.sqlstate() == "07006");
+  }
+  const std::vector<std::byte> too_many(32768, std::byte{7});
+  CHECK(sqlstate_of([&] {
+          static_cast<void>(conn.query("SELECT C FROM SC WHERE B = ?", std::span<const std::byte>{too_many}));
+        }) == "07006");
+  CHECK_FALSE(conn.lost());
+  static_cast<void>(conn.query("ROLLBACK"));
+  static_cast<void>(conn.query("INSERT INTO SC (C) VALUES (?)", "abcdefgh"));
+  CHECK(conn.warning() == "01004");
+  static_cast<void>(conn.query("ROLLBACK"));
+}
+
 /// Verifies: [CLIENT Running statements] A transaction begins with the first
 /// statement and lasts until COMMIT or ROLLBACK, the session telling
 /// whether it is active; under autocommit each statement is its own

@@ -53,6 +53,7 @@ wraps, raises it:
 | 01T01 | 0 | a notice: Reset or ChangeUser rolled back the transaction that was active |
 | 01T03 | 0 | a notice before Ready, or after Reset or ChangeUser: the user's default role was passed over |
 | 02000 | 100 | a query that returned no row |
+| 07006 | -921 | a string parameter longer than the longest of its kind, 32767 characters or octets, refused, never cut |
 | 08001 | -919 | the SQL-agent's CONNECT of a server not reached |
 | 08003 | -919 | the debugger's attach to an ID of no connection the user may see |
 | 08004 | -919 | a server that refused the connection, as of another protocol version, or a login while the database reopens, to connect again; the SQL-agent's CONNECT a connector failed |
