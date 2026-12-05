@@ -510,7 +510,9 @@ left after(const test::bytes& error) {
 /// the connection kept; TB911 undoes the statement alone, the transaction
 /// going on; TB918, TB910, TB912, TB914, TB915 and TB916 keep the
 /// connection; class 25 leaves the transaction as the Error's active flag
-/// says.
+/// says; class 28 on a statement, as of a user dropped (28000), ends the
+/// connection, but 28T02, though of SQLCODE -919, is decided by its
+/// SQLSTATE and keeps it, as does 53100 on a statement.
 TEST_CASE("each failure leaves the connection and transaction as it says") {
   for (const std::string_view gone : {"TBS01", "TBR04"}) {
     CAPTURE(gone);
@@ -550,4 +552,41 @@ TEST_CASE("each failure leaves the connection and transaction as it says") {
   const left no_transaction = after(error_of(-917, "25000", "no transaction", false));
   CHECK_FALSE(no_transaction.lost);
   CHECK_FALSE(no_transaction.active);
+  const left other_ranges = after(error_of(-919, "28T02", "the node's certificate binds other ranges", true));
+  CHECK(other_ranges.given == "-919 28T02");
+  CHECK_FALSE(other_ranges.lost);
+  CHECK_FALSE(other_ranges.next_sent_nothing);
+  const left dropped = after(error_of(-919, "28000", "the user was dropped", false));
+  CHECK(dropped.given == "-919 28000");
+  CHECK(dropped.lost);
+  CHECK(dropped.next_sent_nothing);
+  const left full = after(error_of(-918, "53100", "the database waits for room", true));
+  CHECK(full.given == "-918 53100");
+  CHECK_FALSE(full.lost);
+}
+
+/// Verifies: [PROTOCOL ChangeUser 'U'] A ChangeUser refused fails the
+/// connection, whatever the refusal's SQLSTATE: of class 28, 0P000 for a
+/// role, or any other; nothing is sent on it after.
+TEST_CASE("a ChangeUser refused fails the connection, whatever its SQLSTATE") {
+  for (const auto& [sqlcode, sqlstate] : std::vector<std::pair<std::int32_t, std::string_view>>{
+           {-919, "28000"},
+           {-104, "0P000"},
+           {-104, "42000"},
+       }) {
+    CAPTURE(sqlstate);
+    auto [conn, stream] =
+        test::open_scripted(test::joined({
+                                test::ready({"change-user"}),
+                                error_of(sqlcode, sqlstate, "the change of user is refused", false),
+                            }),
+                            turborel::connect_options{}.ask_none().ask(turborel::capability::change_user));
+    turborel::mechanism trust = turborel::mechanism::trust();
+    CHECK(failure_of([&conn, &trust] { conn.change_user("BOB", trust); }) ==
+          std::to_string(sqlcode) + " " + std::string{sqlstate});
+    CHECK(conn.lost());
+    const std::size_t before = stream->written().size();
+    CHECK_THROWS_AS(conn.query("VALUES 1"), turborel::error);
+    CHECK(stream->written().size() == before);
+  }
 }

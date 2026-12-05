@@ -485,3 +485,27 @@ TEST_CASE("a server whose database serves nothing is passed for the next") {
     CHECK(turborel::settings::from_uri(uri).connect().authorization() == "ANN");
   }
 }
+
+/// Verifies: [CLIENT Several servers] A login refused with 53100, the
+/// database waiting for room under its STORAGE.MAX_BYTES, is no moment's
+/// wait: the host is passed for the next, and no round of the hosts is
+/// made again for it [PROTOCOL Errors and notices].
+TEST_CASE("a login refused for want of room passes to the next host") {
+  LIVE_OR_SKIP();
+  if (!test::sockets::available()) {
+    SKIP("no sockets for a server of the test's own on this platform");
+  }
+  const test::bytes no_room = error_frame(-918, "53100", "the database waits for room under STORAGE.MAX_BYTES");
+  {
+    const test::sockets::reopening_server full{1000, no_room, test::ready({})};
+    const std::string uri = "turborel://ann@127.0.0.1:" + std::to_string(full.port()) + "," + server_at() +
+                            "/?tls_mode=disable&connect_timeout=5";
+    CHECK(turborel::settings::from_uri(uri).connect().authorization() == "ANN");
+    CHECK(full.accepted() == 1);
+  }
+  const test::sockets::reopening_server alone{1000, no_room, test::ready({})};
+  const std::string uri =
+      "turborel://ann@127.0.0.1:" + std::to_string(alone.port()) + "/?tls_mode=disable&connect_timeout=5";
+  CHECK(failure_of([&uri] { static_cast<void>(turborel::settings::from_uri(uri).connect()); }).ends_with("53100"));
+  CHECK(alone.accepted() == 1);
+}

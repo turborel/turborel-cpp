@@ -359,7 +359,10 @@ the database held, is given whole, never retried and no other server
 tried after it. A Notice before Ready, as 01T03 of a default role passed
 over, is kept as any notice is. SQLSTATE 08007, SQLCODE -922, a commit in doubt, is
 given whole and loses the connection; the driver never sends the COMMIT
-again, nor replays the transaction, so the program decides. A call that
+again, nor replays the transaction, so the program decides. Class 28 on a
+statement, as of the session's user dropped (28000), ends the
+connection, but 28T02, a cluster node's certificate binding other
+ranges, keeps it, as the server keeps the session. A call that
 needs a capability not granted fails with -919, 08006, before it sends
 anything, the connection kept; a read timeout of a stream that bounds
 not itself, likewise. A commit that fails as the session ends gives its

@@ -111,7 +111,8 @@ plain TCP after a failed handshake of `prefer`; a password proved by
 SCRAM, else the certificate named presented, else trust. A round that
 kept none, one host refusing with SQLSTATE 08T02, is made again after
 waits that double, all within `connect_timeout`, none of 0; 08T01 ends
-it at once. Every connection one `settings` makes shares one SCRAM key
+it at once; a host refusing the login with 53100 is passed for the next,
+and no round is made again for it. Every connection one `settings` makes shares one SCRAM key
 cache, whose lookups `key_cache_lookups` gives.
 
 ### ERRORS

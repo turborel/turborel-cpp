@@ -120,7 +120,9 @@ as its database is opened again in place, is made again after a wait,
 each wait twice the one before and at least as long as the round took,
 all within the connect timeout from the first round; with
 `connect_timeout=0` none is made again. 08T01 ends the connecting at
-once. `load_balance=random` tries them in a random order for
+once. A login refused with 53100, the database waiting for room under
+its STORAGE.MAX_BYTES, is no moment's wait: its host is passed for the
+next, and no round is made again for it. `load_balance=random` tries them in a random order for
 each connection. `target=read-write` takes a server alone or its group's
 primary, and `target=read-only` a replica, as the server's
 SERVER_READ_ONLY tells it, or, of one that does not, as
