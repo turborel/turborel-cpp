@@ -58,6 +58,7 @@ wraps, raises it:
 | 08003 | -919 | the debugger's attach to an ID of no connection the user may see |
 | 08004 | -919 | a server that refused the connection, as of another protocol version, or a login while the database reopens, to connect again; the SQL-agent's CONNECT a connector failed |
 | 08006 | -919 | the server ending the connection, as a session of an earlier run of the service |
+| 08007 | -922 | a commit in doubt, its outcome unknown: given whole, the COMMIT never sent again nor the transaction replayed; the connection is lost |
 | 08T01 | -919 | the database held, the connection refused and never retried, no server after it tried |
 | 08T02 | -919 | a login while the database is opened again in place, as a replica's node starts, is deposed or takes over; the round of hosts made again after a wait, within the connect timeout |
 | 0P000 | -104 | a role named that is none, or granted neither to the user nor to PUBLIC, at login, ChangeUser or Reset, which ends the connection |

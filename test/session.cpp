@@ -419,3 +419,43 @@ TEST_CASE("a connection is opened by a URI") {
   CHECK(conn.authorization() == "ANN");
   CHECK(failure_of([] { static_cast<void>(turborel::connection::open("other://ann@127.0.0.1")); }) == "-919 08001");
 }
+
+/// Verifies: [PROTOCOL Errors and notices] A commit in doubt, SQLSTATE 08007
+/// (SQLCODE -922), is given whole as the server told it and never sent
+/// again: the COMMIT goes once, the connection is lost, as of class 08,
+/// and the next call fails at once, sending nothing, with no COMMIT or
+/// transaction replayed on the driver's own.
+TEST_CASE("a commit in doubt is given whole, never sent again") {
+  const test::bytes in_doubt = test::writer{}
+                                   .u32(static_cast<std::uint32_t>(-922))
+                                   .text("08007")
+                                   .text("the commit's outcome is not known")
+                                   .u8(0)
+                                   .u8(0)
+                                   .u8(0)
+                                   .frame('E');
+  auto [conn, stream] = test::open_scripted(test::joined({test::ready({}), in_doubt, in_doubt}), asking({}));
+  const std::size_t hello = stream->written().size();
+  std::optional<turborel::failure> doubt;
+  try {
+    static_cast<void>(conn.query("COMMIT"));
+  } catch (const turborel::error& e) {
+    doubt = e.details();
+  }
+  REQUIRE(doubt.has_value());
+  CHECK(doubt->sqlcode == -922);
+  CHECK(doubt->sqlstate == "08007");
+  CHECK(doubt->message == "the commit's outcome is not known");
+  CHECK(conn.lost());
+  const test::bytes& written = stream->written();
+  const std::size_t once = written.size();
+  REQUIRE(once > hello + 5);
+  CHECK(static_cast<char>(written.at(hello)) == 'Q');
+  std::uint32_t length = 0;
+  for (std::size_t i = 0; i < 4; ++i) {
+    length |= static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(written.at(hello + 1 + i))) << (8U * i);
+  }
+  CHECK(once == hello + 5 + length);
+  CHECK_THROWS_AS(conn.query("VALUES 1"), turborel::error);
+  CHECK(stream->written().size() == once);
+}
