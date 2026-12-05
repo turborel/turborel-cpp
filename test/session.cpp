@@ -510,9 +510,10 @@ left after(const test::bytes& error) {
 /// the connection kept; TB911 undoes the statement alone, the transaction
 /// going on; TB918, TB910, TB912, TB914, TB915 and TB916 keep the
 /// connection; class 25 leaves the transaction as the Error's active flag
-/// says; class 28 on a statement, as of a user dropped (28000), ends the
-/// connection, but 28T02, though of SQLCODE -919, is decided by its
-/// SQLSTATE and keeps it, as does 53100 on a statement.
+/// says; class 28 with SQLCODE -919, as of the session's user dropped
+/// (28000), ends the connection; a statement's class 28 of another SQLCODE
+/// keeps it, as 28T02 (-104) and the 28000 of SET SESSION AUTHORIZATION
+/// do (Turborel's decision 3720), as does 53100 on a statement.
 TEST_CASE("each failure leaves the connection and transaction as it says") {
   for (const std::string_view gone : {"TBS01", "TBR04"}) {
     CAPTURE(gone);
@@ -552,10 +553,14 @@ TEST_CASE("each failure leaves the connection and transaction as it says") {
   const left no_transaction = after(error_of(-917, "25000", "no transaction", false));
   CHECK_FALSE(no_transaction.lost);
   CHECK_FALSE(no_transaction.active);
-  const left other_ranges = after(error_of(-919, "28T02", "the node's certificate binds other ranges", true));
-  CHECK(other_ranges.given == "-919 28T02");
+  const left other_ranges = after(error_of(-104, "28T02", "the node's certificate binds other ranges", true));
+  CHECK(other_ranges.given == "-104 28T02");
   CHECK_FALSE(other_ranges.lost);
   CHECK_FALSE(other_ranges.next_sent_nothing);
+  const left not_set = after(error_of(-104, "28000", "CLERK is a role's name", true));
+  CHECK(not_set.given == "-104 28000");
+  CHECK_FALSE(not_set.lost);
+  CHECK_FALSE(not_set.next_sent_nothing);
   const left dropped = after(error_of(-919, "28000", "the user was dropped", false));
   CHECK(dropped.given == "-919 28000");
   CHECK(dropped.lost);

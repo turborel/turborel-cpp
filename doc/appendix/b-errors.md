@@ -61,7 +61,7 @@ wraps, raises it:
 | 08007 | -922 | a commit in doubt, its outcome unknown: given whole, the COMMIT never sent again nor the transaction replayed; the connection is lost |
 | 08T01 | -919 | the database held, the connection refused and never retried, no server after it tried |
 | 08T02 | -919 | a login while the database is opened again in place, as a replica's node starts, is deposed or takes over; the round of hosts made again after a wait, within the connect timeout |
-| 28T02 | -919 | a cluster node's certificate binding other ranges than a request names; given whole, the connection kept, never retried |
+| 28T02 | -104 | a cluster node's certificate binding other ranges than a request names; given whole, the connection kept, never retried |
 | 53100 | -918 | at login, the database waiting for room under its STORAGE.MAX_BYTES: the host passed for the next, no round made again for it; on a statement, a failure that keeps the connection |
 | 0P000 | -104 | a role named that is none, or granted neither to the user nor to PUBLIC, at login, ChangeUser or Reset, which ends the connection |
 | 0F001 | -301 | a locator no longer valid, freed or past its transaction |
@@ -70,6 +70,7 @@ wraps, raises it:
 | 24000 | -501 | a cursor opened that is open, or fetched, closed or deallocated that is not, or a statement deallocated whose cursor is open |
 | 26000 | -921 | a statement executed or deallocated that is deallocated, or unknown to the session, as after a reset |
 | 28000 | -919 | a login or a ChangeUser refused, which ends the connection |
+| 28000 | -104 | a statement's, as SET SESSION AUTHORIZATION refused, which keeps the connection |
 | 40000, 40001 | -913 | the transaction rolled back, as of a serialization failure; never run again on the driver's own |
 | 40002 | -913 | a commit that failed a deferred constraint, the transaction rolled back |
 | 42000 | -104 | a breakpoint in a routine the user neither owns nor holds DEBUG on |
