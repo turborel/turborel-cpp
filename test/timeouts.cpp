@@ -18,7 +18,6 @@
 #include <thread>
 
 #ifndef _WIN32
-#include <csignal>
 #include <pthread.h>
 #include <signal.h> // NOLINT(modernize-deprecated-headers): POSIX's sigaction and pthread_kill, which <csignal> does not declare.
 #endif
