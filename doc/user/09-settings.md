@@ -122,7 +122,14 @@ all within the connect timeout from the first round; with
 `connect_timeout=0` none is made again. 08T01 ends the connecting at
 once. A login refused with 53100, the database waiting for room under
 its STORAGE.MAX_BYTES, is no moment's wait: its host is passed for the
-next, and no round is made again for it. `load_balance=random` tries them in a random order for
+next, and no round is made again for it. `range`, or TURBOREL_RANGE,
+names the range of a cluster the connection is for, a whole number from
+1 *(extension)*; a node that does not write it refuses with 08T03 and
+the address of the one that does, which is connected to next at once,
+as far as three times in a row, and a server that is no node of a
+cluster refuses it with 08004. Every connection asks for `range`, as a
+node whose range keeps bounds refuses one that does not with 08T04,
+whose host is passed for the next and never tried again. `load_balance=random` tries them in a random order for
 each connection. `target=read-write` takes a server alone or its group's
 primary, and `target=read-only` a replica, as the server's
 SERVER_READ_ONLY tells it, or, of one that does not, as

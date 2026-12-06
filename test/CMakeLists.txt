@@ -25,6 +25,7 @@ add_executable(
   agent.cpp
   debugger.cpp
   signin.cpp
+  ranges.cpp
   scroll.cpp
   timeouts.cpp
   faults.cpp

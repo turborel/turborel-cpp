@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
@@ -108,17 +109,20 @@ private:
   std::thread answering_;
 };
 
-/// A server of the test's own on a free port of 127.0.0.1 that refuses
-/// its first `refusals` connections, each with `refusal` and ended as the
-/// server ends every one, then answers the next with `answer` after
-/// reading what it sends, and ends it so at the client's next request.
+/// A server of the test's own on a free port of 127.0.0.1, or of ::1,
+/// that refuses its first `refusals` connections, each with `refusal` and
+/// ended as the server ends every one, then answers the next with `answer`
+/// after reading what it sends, its Hello, and ends it so at the client's
+/// next request.
 class reopening_server {
 public:
-  /// Listens, and serves in a thread of its own.
+  /// Listens, and serves in a thread of its own; of ::1 where the platform
+  /// has none, it listens on no port.
   /// @param refusals How many connections it refuses.
   /// @param refusal The Error it refuses each with.
   /// @param answer What it answers the next with, as a Ready.
-  reopening_server(int refusals, test::bytes refusal, test::bytes answer);
+  /// @param ipv6 Whether it listens on ::1 in place of 127.0.0.1.
+  reopening_server(int refusals, test::bytes refusal, test::bytes answer, bool ipv6 = false);
   reopening_server(const reopening_server&) = delete;
   reopening_server(reopening_server&&) = delete;
   reopening_server& operator=(const reopening_server&) = delete;
@@ -132,11 +136,17 @@ public:
   /// How many connections it has taken so far.
   /// @return The count.
   [[nodiscard]] int accepted() const noexcept { return accepted_.load(); }
+  /// What the connection it answered sent first, its Hello; empty until
+  /// it answered one.
+  /// @return The bytes.
+  [[nodiscard]] test::bytes heard() const;
 
 private:
   std::uint16_t port_{};
   int listener_;
   std::atomic<int> accepted_;
+  mutable std::mutex heard_lock_;
+  test::bytes heard_;
   std::thread serving_;
 };
 

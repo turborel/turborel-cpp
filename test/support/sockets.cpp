@@ -15,6 +15,7 @@
 #include <functional>
 #include <iterator>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -83,6 +84,27 @@ int listening(int backlog, std::uint16_t& port) {
     return -1;
   }
   port = ntohs(address.sin_port);
+  return socket;
+}
+
+/// A socket listening on a free port of ::1, `backlog` deep, its port
+/// into `port`; -1 if the platform has no ::1.
+int listening6(int backlog, std::uint16_t& port) {
+  const int socket = ::socket(AF_INET6, SOCK_STREAM, 0);
+  sockaddr_in6 address{};
+  address.sin6_family = AF_INET6;
+  address.sin6_addr = in6addr_loopback;
+  socklen_t length = sizeof address;
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): the sockets API takes its addresses so.
+  auto* named = reinterpret_cast<sockaddr*>(&address);
+  if (socket < 0 || ::bind(socket, named, sizeof address) != 0 || ::listen(socket, backlog) != 0 ||
+      ::getsockname(socket, named, &length) != 0) {
+    if (socket >= 0) {
+      ::close(socket);
+    }
+    return -1;
+  }
+  port = ntohs(address.sin6_port);
   return socket;
 }
 
@@ -168,8 +190,12 @@ refusing_server::~refusing_server() {
   answering_.join();
 }
 
-reopening_server::reopening_server(int refusals, test::bytes refusal, test::bytes answer)
-    : listener_{listening(8, port_)} {
+reopening_server::reopening_server(int refusals, test::bytes refusal, test::bytes answer, bool ipv6)
+    : listener_{ipv6 ? listening6(8, port_) : listening(8, port_)} {
+  if (listener_ < 0) {
+    port_ = 0;
+    return;
+  }
   serving_ = std::thread{[this, refusals, refusal = std::move(refusal), answer = std::move(answer)] {
     for (int n = 0;; ++n) {
       const int client = ::accept(listener_, nullptr, nullptr);
@@ -183,7 +209,12 @@ reopening_server::reopening_server(int refusals, test::bytes refusal, test::byte
         continue;
       }
       std::array<std::byte, 4096> heard{};
-      static_cast<void>(::recv(client, heard.data(), heard.size(), 0));
+      const ssize_t got = ::recv(client, heard.data(), heard.size(), 0);
+      if (got > 0) {
+        const std::span<const std::byte> came = std::span{heard}.first(static_cast<std::size_t>(got));
+        const std::scoped_lock holding{heard_lock_};
+        heard_.assign(came.begin(), came.end());
+      }
       static_cast<void>(::send(client, answer.data(), answer.size(), 0));
       // The client's next request, its Terminate as it is let go of, ends
       // the connection as the server ends every one.
@@ -195,9 +226,17 @@ reopening_server::reopening_server(int refusals, test::bytes refusal, test::byte
 }
 
 reopening_server::~reopening_server() {
+  if (listener_ < 0) {
+    return;
+  }
   ::shutdown(listener_, SHUT_RDWR);
   ::close(listener_);
   serving_.join();
+}
+
+test::bytes reopening_server::heard() const {
+  const std::scoped_lock holding{heard_lock_};
+  return heard_;
 }
 
 silent_server::silent_server(test::bytes reply) : listener_{listening(1, port_)} {
@@ -499,13 +538,19 @@ tls12_proxy::tls12_proxy(std::uint16_t upstream, const std::string& chain, const
 
 tls12_proxy::~tls12_proxy() = default;
 
-reopening_server::reopening_server(int refusals, test::bytes refusal, test::bytes answer) : listener_{-1} {
+reopening_server::reopening_server(int refusals, test::bytes refusal, test::bytes answer, bool ipv6) : listener_{-1} {
   static_cast<void>(refusals);
   static_cast<void>(refusal);
   static_cast<void>(answer);
+  static_cast<void>(ipv6);
 }
 
 reopening_server::~reopening_server() = default;
+
+test::bytes reopening_server::heard() const {
+  const std::scoped_lock holding{heard_lock_};
+  return heard_;
+}
 
 refusing_server::refusing_server(test::bytes reply) : listener_{-1} { static_cast<void>(reply); }
 

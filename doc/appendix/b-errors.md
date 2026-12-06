@@ -61,6 +61,8 @@ wraps, raises it:
 | 08007 | -922 | a commit in doubt, its outcome unknown: given whole, the COMMIT never sent again nor the transaction replayed; the connection is lost |
 | 08T01 | -919 | the database held, the connection refused and never retried, no server after it tried |
 | 08T02 | -919 | a login while the database is opened again in place, as a replica's node starts, is deposed or takes over; the round of hosts made again after a wait, within the connect timeout |
+| 08T03 | -919 | a node of a cluster that does not write the range named; its detail, the writer's `host:port`, connected to next at once, as far as three times in a row, before the next host |
+| 08T04 | -919 | a range that keeps bounds and a client that did not ask for `range`: given as the server told it, the next host tried, never made again in a later round |
 | 28T02 | -104 | a cluster node's certificate binding other ranges than a request names; given whole, the connection kept, never retried |
 | 53100 | -918 | at login, the database waiting for room under its STORAGE.MAX_BYTES: the host passed for the next, no round made again for it; on a statement, a failure that keeps the connection |
 | 0P000 | -104 | a role named that is none, or granted neither to the user nor to PUBLIC, at login, ChangeUser or Reset, which ends the connection |

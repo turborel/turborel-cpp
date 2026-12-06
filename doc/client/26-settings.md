@@ -112,14 +112,25 @@ SCRAM, else the certificate named presented, else trust. A round that
 kept none, one host refusing with SQLSTATE 08T02, is made again after
 waits that double, all within `connect_timeout`, none of 0; 08T01 ends
 it at once; a host refusing the login with 53100 is passed for the next,
-and no round is made again for it. Every connection one `settings` makes shares one SCRAM key
+and no round is made again for it. Every Hello asks for the capability
+`range`, and `range`, a whole number from 1, is sent as Hello's
+attribute `range` *(extension)*. A node of a cluster that does not
+write that range refuses with SQLSTATE 08T03 and, as its detail, the
+`host:port` of the one that does, an IPv6 address in brackets, which is
+connected to next at once with the same settings, its certificate
+verified for that host, as far as three times in a row, before the next
+host; an 08T03 of no such address, or a fourth, is a refusal like any
+other. A host refusing with 08T04, a range that keeps bounds, is passed
+for the next and never tried again in a later round (Turborel's
+RULES.md D3610, D3619). Every connection one `settings` makes shares one SCRAM key
 cache, whose lookups `key_cache_lookups` gives.
 
 ### ERRORS
 
 A setting that cannot be read, a service file that cannot be read or
 lacks its section, a malformed line of one, naming its file and line, a
-word a setting does not take, naming those it takes, or no user, fails
+word a setting does not take, naming those it takes, a `range` not a
+whole number from 1, or no user, fails
 with SQLCODE -919, SQLSTATE 08001. `connect` with no server kept fails
 with -919, 08001, naming each address and why, or 28000 if the last
 refused the user; a secret over plain TCP, or binding required where it

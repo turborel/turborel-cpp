@@ -73,6 +73,9 @@ inline constexpr std::string_view tls_key_exchange = "tls_key_exchange";
 inline constexpr std::string_view database = "database";
 /// The role the session sets *(extension)*.
 inline constexpr std::string_view role = "role";
+/// The range of a cluster the connection is for, a whole number from 1
+/// *(extension)*.
+inline constexpr std::string_view range = "range";
 } // namespace setting
 
 /// How a connection over TCP uses TLS [CLIENT TLS by mode].

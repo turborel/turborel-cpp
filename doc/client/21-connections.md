@@ -230,7 +230,10 @@ first form; `ask` for one more, of the names `capability` holds.
 server reads, granted or not; `compress_from` sets the shortest frame
 sent compressed, once compression is granted; `database` names the
 database signed in to, and `role` the role the session sets as SET ROLE
-would, each in Hello whether granted or not *(extension)*; `timeouts`
+would, each in Hello whether granted or not *(extension)*. Made,
+options ask for `range` too, as a node of a cluster whose range keeps
+bounds refuses a Hello that does not, SQLSTATE 08T04 *(extension)*;
+settings name the range itself ([Settings](26-settings.md)). `timeouts`
 sets both waits, zero being none.
 
 ### ERRORS

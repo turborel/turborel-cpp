@@ -83,8 +83,9 @@ TEST_CASE("a connection asks for every capability but compression") {
   CHECK(every.granted(turborel::capability::database));
   CHECK(every.granted(turborel::capability::role));
   CHECK(every.granted(turborel::capability::scroll));
+  CHECK(every.granted(turborel::capability::range));
   CHECK_FALSE(every.granted(turborel::capability::compression));
-  CHECK(granted.size() == 24);
+  CHECK(granted.size() == 25);
   turborel::connection none = test::live::trusted(asking({}));
   CHECK(none.granted().empty());
   CHECK(none.query("VALUES 1").at(0).get<std::int64_t>(0) == 1);
