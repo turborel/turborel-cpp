@@ -53,41 +53,19 @@ struct marker {
   std::optional<std::size_t> column;
 };
 
-namespace detail {
-struct prepared;
-struct statement_access;
-} // namespace detail
-
 /// A prepared statement, its dynamic parameters written `?`
 /// [PROTOCOL Prepare 'P'] [PROTOCOL Prepared 'P']. The session keeps it
 /// until connection::deallocate, the session's end, or the program lets go
 /// of the last statement of its number, the one connection::prepare made
-/// and those connection::describe made of it: the statement is then
-/// deallocated before the connection's next statement request, a query,
-/// prepare, execution, description, deallocation, cursor opened or
-/// pipeline run, so a connection holds no more statements than the
-/// program does.
+/// and those connection::describe made of it: turborel-c then deallocates
+/// it before the connection's next request, so a connection holds no more
+/// statements than the program does.
 class TURBOREL_CPP_EXPORT statement {
 public:
-  /// A statement turborel-c prepared, which it owns and frees; one made so
-  /// is of no connection, and letting go of it deallocates nothing.
+  /// A statement turborel-c made, which it owns and frees, as
+  /// trl_statement_free() lets go of it.
   /// @param made The statement.
   explicit statement(trl_statement* made) noexcept;
-  statement(const statement&) = delete;
-  statement& operator=(const statement&) = delete;
-  /// Takes `other`'s statement, which then names none.
-  /// @param other The statement.
-  statement(statement&& other) noexcept;
-  /// Lets go of this statement, as its destructor does, then takes
-  /// `other`'s.
-  /// @param other The statement.
-  /// @return This.
-  statement& operator=(statement&& other) noexcept;
-  /// Lets go of the statement: the last of its number, of a connection
-  /// whose session prepared it and still holds it, is deallocated before
-  /// that connection's next statement request. Nothing is thrown
-  /// (R-RAII-2).
-  ~statement();
 
   /// How many dynamic parameters it takes, its inputs alone.
   /// @return The count.
@@ -125,7 +103,9 @@ public:
 
   /// turborel-c's statement.
   /// @return It.
-  [[nodiscard]] const trl_statement* get() const noexcept { return statement_.get(); }
+  [[nodiscard]] const trl_statement* get() const noexcept {
+    return statement_ != nullptr ? statement_.get() : shared_.get();
+  }
 
 private:
   /// Frees a statement's handle.
@@ -135,15 +115,15 @@ private:
     void operator()(trl_statement* made) const noexcept;
   };
 
-  /// Lets go of the statement, as the destructor does.
-  void let_go() noexcept;
+  friend class connection;
 
-  friend struct detail::statement_access;
-
-  std::unique_ptr<trl_statement, freer> statement_;
-  /// The session's hold on its number, shared with the statements
-  /// describe made of it; none of a statement of no connection.
-  std::shared_ptr<detail::prepared> server_;
+  /// Its own handle, of none but it; none once a description shares it.
+  mutable std::unique_ptr<trl_statement, freer> statement_;
+  /// The handle connection::prepare made, shared by the statements of its
+  /// number: freed, so deallocated, as the last of them goes. connection::
+  /// describe moves the statement's own handle here as it first describes
+  /// it, the statement still naming the same.
+  mutable std::shared_ptr<trl_statement> shared_;
 };
 
 /// What several statements run as one request came to, with

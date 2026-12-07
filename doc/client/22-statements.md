@@ -231,16 +231,15 @@ statement of the same number; `deallocate` destroys it in the session.
 
 A statement the program lets go of, destroyed or moved over, is
 deallocated in the session too, once the last statement of its number
-is: it is sent nothing as it goes, and its Deallocate goes before the
-connection's next statement request, a query, a prepare, an execution,
-a description, a deallocation, a cursor opened or a pipeline run. So a
-connection holds no more statements than the program does, and one that
-prepares a statement for each request never meets SERVER.MAX_STATEMENTS,
-TB918. One the program deallocated is not deallocated again. A Reset or
-ChangeUser takes every statement of the session, as does the
-connection's end or its return to its pool, and a statement let go of
-after it is deallocated by none. A statement must outlive its cursors
-and the pipelines that execute it.
+is: turborel-c sends nothing as it goes, and writes its Deallocate ahead
+of the connection's next request, though not while a copy is under way.
+So a connection holds no more statements than the program does, and one
+that prepares a statement for each request never meets
+SERVER.MAX_STATEMENTS, TB918. One the program deallocated is not
+deallocated again. A Reset or ChangeUser takes every statement of the
+session, as does the connection's end or its return to its pool, and a
+statement let go of after it is deallocated by none. A statement must
+outlive its cursors and the pipelines that execute it.
 
 `markers` gives every `?` in the order written. Of a CALL of an
 SQL-invoked procedure, granted `parameter-modes`, which a connection

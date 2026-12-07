@@ -245,34 +245,14 @@ std::vector<failure> connection::notices() const {
 
 void connection::clear_notices() noexcept { trl_conn_clear_notices(get()); }
 
-namespace {
-
-/// Ends the session the statements know once a Reset or ChangeUser renewed
-/// it, or the connection was lost, as either took every statement with it.
-void renewed(connection& conn, trl_status status) noexcept {
-  if (status == TRL_OK || trl_conn_is_lost(conn.get())) {
-    detail::conn_access::session_ended(detail::conn_access::of(conn));
-  }
-}
-
-} // namespace
-
-void connection::reset() {
-  const trl_status status = trl_conn_reset(get());
-  renewed(*this, status);
-  detail::check_on(*this, status);
-}
+void connection::reset() { detail::check_on(*this, trl_conn_reset(get())); }
 
 void connection::change_user(const std::string& user, mechanism& proof, const std::string& role) {
-  const trl_status status = trl_conn_change_user_role(get(), user.c_str(), proof.get(), role.c_str());
-  renewed(*this, status);
-  detail::check_on(*this, status);
+  detail::check_on(*this, trl_conn_change_user_role(get(), user.c_str(), proof.get(), role.c_str()));
 }
 
 void connection::change_user(const std::string& user, mechanism& proof) {
-  const trl_status status = trl_conn_change_user(get(), user.c_str(), proof.get());
-  renewed(*this, status);
-  detail::check_on(*this, status);
+  detail::check_on(*this, trl_conn_change_user(get(), user.c_str(), proof.get()));
 }
 
 void connection::set_query_attributes(const std::vector<std::pair<std::string, std::string>>& attributes) {

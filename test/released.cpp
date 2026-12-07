@@ -1,10 +1,9 @@
 /// @file
 /// @brief A prepared statement's server resource released as the program
-/// lets go of it: the last statement of its number dropped, moved over or
-/// outliving its session, deallocated before the next statement request,
-/// once, and
-/// never of a session renewed, so a connection that prepares as each
-/// request comes never holds SERVER.MAX_STATEMENTS of them [CLIENT
+/// lets go of it, by turborel-c as its handle is freed: the last statement
+/// of its number dropped or moved over, deallocated once before the next
+/// request, never of a session renewed, so a connection that prepares as
+/// each request comes never holds SERVER.MAX_STATEMENTS of them [CLIENT
 /// Prepared statements] [PROTOCOL Deallocate 'D'].
 
 #include "support/frames.hpp"
@@ -62,9 +61,9 @@ test::scripted_connection scripted(std::initializer_list<std::string_view> grant
 } // namespace
 
 /// Verifies: [CLIENT Prepared statements] A statement the program lets go
-/// of is deallocated before the connection's next statement request, a
-/// prepare or a query, nothing sent as it is dropped; one deallocated by
-/// the program is not deallocated again [PROTOCOL Deallocate 'D'].
+/// of is deallocated before the connection's next request, a prepare or a
+/// query, nothing sent as it is dropped; one deallocated by the program is
+/// not deallocated again [PROTOCOL Deallocate 'D'].
 TEST_CASE("a statement let go of is deallocated before the next request") {
   {
     auto [conn, stream] =
@@ -150,6 +149,29 @@ TEST_CASE("a statement of a session renewed or gone is deallocated by none") {
     outliving.emplace(gone.prepare("VALUES 1"));
   }
   outliving.reset();
+}
+
+/// Verifies: [CLIENT Prepared statements] A statement dropped is
+/// deallocated exactly once, and one prepared after it, executed and run
+/// past further requests, is never deallocated in its place [PROTOCOL
+/// Deallocate 'D'] [PROTOCOL Execute 'E'].
+TEST_CASE("a statement dropped is deallocated once, and the next survives") {
+  auto [conn, stream] = scripted({}, {
+                                         test::frame("prepared-empty"),
+                                         test::complete(),
+                                         test::frame("prepared-empty"),
+                                         test::complete(),
+                                         test::complete(),
+                                         test::complete(),
+                                     });
+  {
+    const turborel::statement dropped = conn.prepare("VALUES 1");
+  }
+  const turborel::statement kept = conn.prepare("VALUES 2");
+  static_cast<void>(conn.execute(kept));
+  static_cast<void>(conn.query("COMMIT"));
+  static_cast<void>(conn.execute(kept));
+  CHECK(kinds_of(stream->written()) == "HPDPEQE");
 }
 
 /// Verifies: [CLIENT Prepared statements] A connection that prepares a

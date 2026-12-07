@@ -45,10 +45,7 @@ pipeline& pipeline::when_one_fails(on_error what) {
 
 std::size_t pipeline::size() const noexcept { return trl_pipeline_count(pipeline_.get()); }
 
-void pipeline::run() {
-  detail::deallocate_let_go(*conn_);
-  detail::check_on(*conn_, trl_pipeline_run(pipeline_.get()));
-}
+void pipeline::run() { detail::check_on(*conn_, trl_pipeline_run(pipeline_.get())); }
 
 piped pipeline::outcome(std::size_t request) const noexcept {
   switch (trl_pipeline_outcome(pipeline_.get(), request)) {

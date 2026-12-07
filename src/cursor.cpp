@@ -47,7 +47,6 @@ cursor::cursor(connection& conn, const statement& prepared, std::uint32_t number
 
 cursor cursor::open(connection& conn, const statement& prepared, const params& values, std::uint32_t rows,
                     std::uint32_t number) {
-  detail::deallocate_let_go(conn);
   trl_result* made = nullptr;
   const trl_status status = trl_cursor_open(conn.get(), c_cursor(prepared, number), values.get(), rows, &made);
   result first{made};
@@ -59,7 +58,6 @@ cursor cursor::open(connection& conn, const statement& prepared, const params& v
 
 cursor cursor::open_scrollable(connection& conn, const statement& prepared, const params& values, std::uint32_t rows,
                                std::uint32_t number) {
-  detail::deallocate_let_go(conn);
   trl_result* made = nullptr;
   const trl_status status =
       trl_cursor_open_scrollable(conn.get(), c_cursor(prepared, number), values.get(), rows, &made);
