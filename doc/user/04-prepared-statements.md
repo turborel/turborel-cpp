@@ -17,7 +17,10 @@ and gives a `turborel::statement`: the type each parameter takes, and a
 query's columns. `execute(statement, values)` runs it with a
 `turborel::params` of its values, made by `params::of(values...)` or by
 `add` a value at a time. `deallocate` destroys it in the session; one
-deallocated is no more, SQLSTATE 26000:
+deallocated is no more, SQLSTATE 26000. A statement the program lets go
+of is deallocated too, before the connection's next statement, so a
+statement prepared for each request and dropped as the request ends
+holds nothing on the server after it:
 
 Made beforehand, as the owner:
 

@@ -20,9 +20,11 @@
 #include <cstdint>
 #include <exception>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace turborel {
@@ -42,6 +44,35 @@ void detail::batch_to_handler(void* context, const trl_result* batch) noexcept {
 void statement::freer::operator()(trl_statement* made) const noexcept { trl_statement_free(made); }
 
 statement::statement(trl_statement* made) noexcept : statement_{made} {}
+
+statement::statement(statement&& other) noexcept = default;
+
+statement& statement::operator=(statement&& other) noexcept {
+  if (this != &other) {
+    let_go();
+    statement_ = std::move(other.statement_);
+    server_ = std::move(other.server_);
+  }
+  return *this;
+}
+
+statement::~statement() { let_go(); }
+
+void statement::let_go() noexcept {
+  std::shared_ptr<detail::prepared> server = std::exchange(server_, nullptr);
+  // The last statement of its number, prepared in the connection's session
+  // now.
+  if (!server || server.use_count() > 1 || server->released) {
+    return;
+  }
+  const std::shared_ptr<detail::session> session = server->of.lock();
+  if (!session || session->now != server->in) {
+    return;
+  }
+  server->handle.reset(statement_.release());
+  server->next = std::move(session->let_go);
+  session->let_go = std::move(server);
+}
 
 std::size_t statement::parameter_count() const noexcept { return trl_statement_parameter_count(get()); }
 
@@ -116,6 +147,7 @@ std::optional<failure> ran::stopped_by() const {
 }
 
 result connection::query(const std::string& sql) {
+  detail::deallocate_let_go(*this);
   trl_result* made = nullptr;
   const trl_status status = trl_query(get(), sql.c_str(), &made);
   result outcome{made};
@@ -124,6 +156,7 @@ result connection::query(const std::string& sql) {
 }
 
 result connection::query_with(const std::string& sql, const params& values) {
+  detail::deallocate_let_go(*this);
   trl_result* made = nullptr;
   const trl_status status = trl_query_values(get(), sql.c_str(), values.get(), &made);
   result outcome{made};
@@ -132,6 +165,7 @@ result connection::query_with(const std::string& sql, const params& values) {
 }
 
 result connection::query_text(const std::string& sql, const std::vector<std::optional<std::string>>& values) {
+  detail::deallocate_let_go(*this);
   std::vector<const char*> texts;
   texts.reserve(values.size());
   for (const std::optional<std::string>& text : values) {
@@ -145,6 +179,7 @@ result connection::query_text(const std::string& sql, const std::vector<std::opt
 }
 
 result connection::query_batches(const std::string& sql, const std::function<void(const result&)>& handler) {
+  detail::deallocate_let_go(*this);
   detail::batches context{.handler = &handler, .thrown = nullptr};
   trl_result* made = nullptr;
   const trl_status status = trl_query_batches(get(), sql.c_str(), detail::batch_to_handler, &context, &made);
@@ -157,14 +192,18 @@ result connection::query_batches(const std::string& sql, const std::function<voi
 }
 
 statement connection::prepare(const std::string& sql) {
+  connection::state& held = detail::conn_access::of(*this);
+  detail::deallocate_let_go(*this);
   trl_statement* made = nullptr;
   const trl_status status = trl_prepare(get(), sql.c_str(), &made);
   statement prepared{made};
   detail::check_on(*this, status);
+  detail::statement_access::tie(prepared, held.session);
   return prepared;
 }
 
 result connection::execute(const statement& prepared, const params& values) {
+  detail::deallocate_let_go(*this);
   trl_result* made = nullptr;
   const trl_status status = trl_execute(get(), prepared.get(), values.get(), &made);
   result outcome{made};
@@ -173,18 +212,23 @@ result connection::execute(const statement& prepared, const params& values) {
 }
 
 statement connection::describe(const statement& prepared) {
+  detail::deallocate_let_go(*this);
   trl_statement* made = nullptr;
   const trl_status status = trl_describe(get(), prepared.get(), &made);
   statement described{made};
   detail::check_on(*this, status);
+  detail::statement_access::share(described, prepared);
   return described;
 }
 
 void connection::deallocate(const statement& prepared) {
+  detail::deallocate_let_go(*this);
   detail::check_on(*this, trl_deallocate(get(), prepared.get()));
+  detail::statement_access::deallocated(prepared);
 }
 
 ran connection::query_many(const std::string& sql) {
+  detail::deallocate_let_go(*this);
   trl_ran* made = nullptr;
   const trl_status status = trl_query_many(get(), sql.c_str(), &made);
   ran outcome{made};

@@ -26,6 +26,7 @@ add_executable(
   debugger.cpp
   signin.cpp
   ranges.cpp
+  released.cpp
   scroll.cpp
   timeouts.cpp
   faults.cpp
