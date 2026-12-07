@@ -20,7 +20,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
-#include <optional>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -118,10 +118,10 @@ TEST_CASE("moves and descriptions deallocate a number once") {
                                                    test::complete(),
                                                    test::frame("prepared-empty"),
                                                });
-  std::optional<turborel::statement> described;
+  std::unique_ptr<turborel::statement> described;
   {
     const turborel::statement first = conn.prepare("VALUES 1");
-    described.emplace(conn.describe(first));
+    described = std::make_unique<turborel::statement>(conn.describe(first));
   }
   const turborel::statement second = conn.prepare("VALUES 2");
   CHECK(kinds_of(stream->written()) == "HPYP");
@@ -143,10 +143,10 @@ TEST_CASE("a statement of a session renewed or gone is deallocated by none") {
   }
   static_cast<void>(conn.prepare("VALUES 2"));
   CHECK(kinds_of(stream->written()) == "HPWP");
-  std::optional<turborel::statement> outliving;
+  std::unique_ptr<turborel::statement> outliving;
   {
     auto [gone, script] = scripted({}, {test::frame("prepared-empty")});
-    outliving.emplace(gone.prepare("VALUES 1"));
+    outliving = std::make_unique<turborel::statement>(gone.prepare("VALUES 1"));
   }
   outliving.reset();
 }
