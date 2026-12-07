@@ -432,8 +432,9 @@ TEST_CASE("verify-full is the default, and its refusal says what to do") {
 }
 
 /// Verifies: [CLIENT Several servers] A round of the hosts that kept none,
-/// one refusing with 08T02 as its database is opened again in place, is
-/// made again after a wait, each wait twice the one before, until a round
+/// one refusing with 08T02 as its database is opened again in place, or
+/// as a replica's database made anew awaits its group's state, is made
+/// again after a wait, each wait twice the one before, until a round
 /// keeps one; with `connect_timeout=0` no round is made again, and past the
 /// connect timeout from the first round the refusal is given (SQLSTATE
 /// 08T02) [PROTOCOL Errors and notices].

@@ -116,7 +116,9 @@ the connect timeout; one that cannot be reached, refuses the user, or is
 not of the role asked is passed for the next, and with none kept the
 failure names each address and why, SQLSTATE 08001, or 28000 if the last
 refused the user. A round that kept none, one host refusing with 08T02
-as its database is opened again in place, is made again after a wait,
+as its database is opened again in place, or as a replica's database
+made anew, or whose log was lost, awaits its group's state, is made
+again after a wait,
 each wait twice the one before and at least as long as the round took,
 all within the connect timeout from the first round; with
 `connect_timeout=0` none is made again. 08T01 ends the connecting at
