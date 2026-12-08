@@ -1,10 +1,11 @@
 /// @file
 /// @brief A cluster's ranges as a connection meets them: every Hello asks
 /// for `range`, the setting `range` sent as Hello's attribute, a refusal
-/// of 08T03 followed to the node that writes the range, and 08T04 given
-/// whole and never made again (Turborel's RULES.md D3610, D3619) [CLIENT
-/// Several servers] [CLIENT Where settings come from] [PROTOCOL
-/// Capabilities].
+/// of 08T03 followed to the node that writes the range, 08T05 of a node
+/// with no default range passed for the next host as any refusal, and
+/// 25007 of a transaction over ranges given as the server told it
+/// (Turborel's RULES.md D3610, D3619) [CLIENT Several servers] [CLIENT
+/// Where settings come from] [PROTOCOL Capabilities].
 
 #include "support/frames.hpp"
 #include "support/server.hpp"
@@ -41,10 +42,11 @@ std::string failure_of(const Call& call) {
 }
 
 /// An Error of `sqlstate`, SQLCODE -919, its detail, tag 8, `detail` if
-/// any.
-test::bytes refusal(std::string_view sqlstate, std::optional<std::string_view> detail = std::nullopt) {
+/// any, and its message `message`.
+test::bytes refusal(std::string_view sqlstate, std::optional<std::string_view> detail = std::nullopt,
+                    std::string_view message = "refused") {
   test::writer body;
-  body.u32(static_cast<std::uint32_t>(-919)).text(sqlstate).text("refused").u8(0).u8(0).u8(0);
+  body.u32(static_cast<std::uint32_t>(-919)).text(sqlstate).text(message).u8(0).u8(0).u8(0);
   if (detail) {
     body.u8(8).text(*detail);
   }
@@ -262,25 +264,67 @@ TEST_CASE("08T03 of no address, or a fourth, is not followed") {
   CHECK(next_host.accepted() == 1);
 }
 
-/// Verifies: [CLIENT Several servers] A refusal of SQLSTATE 08T04 is given
-/// as the server told it, the next host tried, and its host never tried
-/// again in a later round (Turborel's RULES.md D3619).
-TEST_CASE("08T04 passes to the next host and is never made again") {
+/// Verifies: [CLIENT Several servers] A refusal of SQLSTATE 08T05, a node
+/// of several ranges with no default range and a connection naming no
+/// range and no database, is passed for the next host as any refusal is,
+/// and given as the server told it, its message naming the ranges, where
+/// it is the last; 08T04, which no server sends, is a refusal like any
+/// other (Turborel's RULES.md D3619).
+TEST_CASE("08T05 passes to the next host as any refusal") {
   if (!test::sockets::available()) {
     SKIP("no sockets for a server of the test's own on this platform");
   }
+  const std::string_view names = "the node serves ranges 1, 2 and 3 and has no default range";
   {
-    const test::sockets::reopening_server bounded{1000, refusal("08T04"), test::ready({})};
-    const test::sockets::reopening_server reopening{1, refusal("08T02"), test::ready({})};
-    const std::string hosts = loopback(bounded.port()) + "," + loopback(reopening.port());
+    const test::sockets::reopening_server several{1000, refusal("08T05", std::nullopt, names), test::ready({})};
+    const test::sockets::reopening_server next{0, {}, test::ready({})};
+    const std::string hosts = loopback(several.port()) + "," + loopback(next.port());
     static_cast<void>(turborel::settings::from_uri(uri_to(hosts)).connect());
-    CHECK(bounded.accepted() == 1);
-    CHECK(reopening.accepted() == 2);
+    CHECK(several.accepted() == 1);
+    CHECK(next.accepted() == 1);
   }
-  const test::sockets::reopening_server alone{1000, refusal("08T04"), test::ready({})};
-  const std::string uri = uri_to(loopback(alone.port()));
-  CHECK(failure_of([&uri] { static_cast<void>(turborel::settings::from_uri(uri).connect()); }) == "-919 08T04");
-  CHECK(alone.accepted() == 1);
+  for (const std::string_view sqlstate : {"08T05", "08T04"}) {
+    CAPTURE(sqlstate);
+    const test::sockets::reopening_server alone{1000, refusal(sqlstate, std::nullopt, names), test::ready({})};
+    const std::string uri = uri_to(loopback(alone.port()));
+    try {
+      static_cast<void>(turborel::settings::from_uri(uri).connect());
+      FAIL("connected");
+    } catch (const turborel::error& e) {
+      CHECK(e.sqlcode() == -919);
+      CHECK(e.sqlstate() == sqlstate);
+      CHECK(e.message() == names);
+    }
+    CHECK(alone.accepted() == 1);
+  }
+}
+
+/// Verifies: [PROTOCOL Errors and notices] 25007, a transaction over
+/// ranges whose branch on another range would change both definitions and
+/// rows, is given with its SQLSTATE, of class 25, invalid transaction
+/// state, the connection kept.
+TEST_CASE("25007 is given as an invalid transaction state") {
+  auto [conn, stream] = test::open_scripted(test::joined({
+      test::ready({}),
+      test::writer{}
+          .u32(static_cast<std::uint32_t>(-917))
+          .text("25007")
+          .text("schema and data statement mixing not supported")
+          .u8(0)
+          .u8(0)
+          .u8(1)
+          .frame('E'),
+  }));
+  try {
+    static_cast<void>(conn.query("CREATE TABLE T (I INTEGER)"));
+    FAIL("ran");
+  } catch (const turborel::error& e) {
+    CHECK(e.sqlcode() == -917);
+    CHECK(e.sqlstate() == "25007");
+    CHECK(e.sqlstate().substr(0, 2) == "25");
+  }
+  CHECK_FALSE(conn.lost());
+  CHECK(conn.in_transaction());
 }
 
 /// Verifies: [CLIENT Where settings come from] A server that is no node of

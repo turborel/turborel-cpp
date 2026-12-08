@@ -95,8 +95,7 @@ inline constexpr std::string_view role = "role";
 /// Scrollable cursors, tails 23 and 24 *(extension)*.
 inline constexpr std::string_view scroll = "scroll";
 /// Hello's attribute `range` names a cluster's range, and the client
-/// reads the bounds a range keeps *(extension)*; asked by default, as a
-/// node whose range keeps bounds refuses a Hello without it (08T04).
+/// reads the bounds a range keeps *(extension)*; asked by default.
 inline constexpr std::string_view range = "range";
 } // namespace capability
 

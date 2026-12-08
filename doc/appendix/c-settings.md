@@ -15,7 +15,7 @@ nothing.
 | `host` | TURBOREL_HOST | The servers, by name or address, comma-separated; each may carry its port as `name:port`, an IPv6 address as `[address]:port`; a path names a Unix socket (on Windows, a named pipe) | `localhost` |
 | `port` | TURBOREL_PORT | The port of each host that carries none: one for all, or one each, comma-separated | 7422 |
 | `user` | TURBOREL_USER | The user to connect as | none: it must be given |
-| `database` | TURBOREL_DATABASE | The database signed in to, of those the server serves, an identifier; a URI's path names it *(extension)* | none: the server's default |
+| `database` | TURBOREL_DATABASE | The database signed in to, of those the server serves, an identifier; a URI's path names it; on a node of a cluster, a range's database `RANGE_n` *(extension)* | none: the server's default, on a node of a cluster its default range's |
 | `range` | TURBOREL_RANGE | The range of a cluster the connection is for, a whole number from 1, sent as Hello's attribute `range`; a server that is no node of a cluster refuses it, SQLSTATE 08004 *(extension)* | none: no attribute |
 | `role` | TURBOREL_ROLE | The role the session sets as it signs in, as SET ROLE would *(extension)* | none: the user's default role |
 | `password` | TURBOREL_PASSWORD | The user's password | the password file's |

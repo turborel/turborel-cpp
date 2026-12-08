@@ -120,9 +120,13 @@ write that range refuses with SQLSTATE 08T03 and, as its detail, the
 connected to next at once with the same settings, its certificate
 verified for that host, as far as three times in a row, before the next
 host; an 08T03 of no such address, or a fourth, is a refusal like any
-other. A host refusing with 08T04, a range that keeps bounds, is passed
-for the next and never tried again in a later round (Turborel's
-RULES.md D3610, D3619). Every connection one `settings` makes shares one SCRAM key
+other. On a compute node or follower, a connection that names no range
+and no database is of the node's default range, CLUSTER.DEFAULT_RANGE,
+and `database` may name a range as the database `RANGE_n`. A node of
+several ranges with no default range refuses a connection that names
+neither with 08T05, its message naming the ranges it serves, and the
+next host is tried as for any refusal (Turborel's RULES.md D3610,
+D3619). Every connection one `settings` makes shares one SCRAM key
 cache, whose lookups `key_cache_lookups` gives.
 
 ### ERRORS

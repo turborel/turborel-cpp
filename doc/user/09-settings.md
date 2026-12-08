@@ -129,9 +129,14 @@ names the range of a cluster the connection is for, a whole number from
 1 *(extension)*; a node that does not write it refuses with 08T03 and
 the address of the one that does, which is connected to next at once,
 as far as three times in a row, and a server that is no node of a
-cluster refuses it with 08004. Every connection asks for `range`, as a
-node whose range keeps bounds refuses one that does not with 08T04,
-whose host is passed for the next and never tried again. `load_balance=random` tries them in a random order for
+cluster refuses it with 08004. Every connection asks for `range`. On a
+compute node or follower, a connection that names no range and no
+database is of the node's default range, CLUSTER.DEFAULT_RANGE; each
+range is a database named `RANGE_n`, so `database`, or a URI's path, may
+name one, as `turborel://app@follower1:7422/RANGE_1`. A node of several
+ranges with no default range refuses a connection that names neither
+with 08T05, its message naming the ranges it serves, and the next host
+is tried as for any refusal (Turborel's RULES.md D3619). `load_balance=random` tries them in a random order for
 each connection. `target=read-write` takes a server alone or its group's
 primary, and `target=read-only` a replica, as the server's
 SERVER_READ_ONLY tells it, or, of one that does not, as

@@ -62,7 +62,8 @@ wraps, raises it:
 | 08T01 | -919 | the database held, the connection refused and never retried, no server after it tried |
 | 08T02 | -919 | a login while the database is opened again in place, as a replica's node starts, is deposed or takes over, or while a replica's database made anew, or whose log was lost, awaits its group's state; the round of hosts made again after a wait, within the connect timeout |
 | 08T03 | -919 | a node of a cluster that does not write the range named; its detail, the writer's `host:port`, connected to next at once, as far as three times in a row, before the next host |
-| 08T04 | -919 | a range that keeps bounds and a client that did not ask for `range`: given as the server told it, the next host tried, never made again in a later round |
+| 08T05 | -919 | a node of a cluster serving several ranges with no default range, CLUSTER.DEFAULT_RANGE, and a connection naming no range and no database: given as the server told it, its message naming the ranges the node serves, the next host tried as for any refusal |
+| 25007 | -917 | a transaction over ranges whose branch on another range would change both definitions and rows, refused; the connection kept |
 | 28T02 | -104 | a cluster node's certificate binding other ranges than a request names; given whole, the connection kept, never retried |
 | 53100 | -918 | at login, the database waiting for room under its STORAGE.MAX_BYTES: the host passed for the next, no round made again for it; on a statement, a failure that keeps the connection |
 | 0P000 | -104 | a role named that is none, or granted neither to the user nor to PUBLIC, at login, ChangeUser or Reset, which ends the connection |
