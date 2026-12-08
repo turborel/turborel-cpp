@@ -1,16 +1,20 @@
 # Dependabot follows the actions the workflows pin, and the pinned
 # clang-format and clang-tidy (RULES.md D13). Catch2's pin in
 # cmake/TurborelDependencies.cmake is raised by hand, as Dependabot does
-# not read CMake (D12).
+# not read CMake (D12). No release under 14 days old is proposed.
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     labels: ["dependencies", "area/ci"]
   - package-ecosystem: pip
     directory: /tools
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 14
     labels: ["dependencies", "area/build"]

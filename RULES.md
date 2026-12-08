@@ -385,6 +385,7 @@ only because git runs hooks as scripts. CI runs it on Linux, macOS and
 Windows, over every runtime D3 supports, with the live tests against the
 nightly image and coverage on Linux. Every action is pinned by its full
 commit SHA, its version in a comment, and Dependabot proposes each bump.
+No dependency is raised to a release under 14 days old.
 
 The checks tool is CMake itself: the presets of `CMakePresets.json`,
 and `cmake -P` scripts in `cmake/` that run the same on every platform
