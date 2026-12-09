@@ -1,7 +1,8 @@
 /// @file
 /// @brief Timeouts a signal interrupts: a wait made again with what is left
-/// of its limit, as Turborel decides it, never the whole timeout again
-/// [CLIENT Timeouts].
+/// of its limit, as Turborel decides it, never the whole timeout again; and
+/// a TLS handshake no server answers, failed as a timeout [CLIENT
+/// Timeouts].
 
 #include "support/frames.hpp"
 #include "support/sockets.hpp"
@@ -9,6 +10,7 @@
 #include <turborel/connect.hpp>
 #include <turborel/connection.hpp>
 #include <turborel/error.hpp>
+#include <turborel/settings.hpp>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -88,6 +90,34 @@ TEST_CASE("a wait a signal interrupts keeps what is left of its timeout") {
   CHECK(failed == "-919 08006");
   CHECK(waited >= 550ms);
   CHECK(waited < 3s);
+}
+
+/// Verifies: [CLIENT Timeouts] A server that takes the connection and
+/// never answers the TLS handshake fails it within the connect timeout,
+/// SQLCODE -919, SQLSTATE 08006, told as a handshake timed out, not as a
+/// server that offers no TLS, which would have the program turn TLS off.
+TEST_CASE("a TLS handshake no server answers times out as such") {
+  if (!test::sockets::available()) {
+    SKIP("no sockets for a server of the test's own on this platform");
+  }
+  const test::sockets::silent_server quiet{test::bytes{}};
+  const std::string uri =
+      "turborel://ann@127.0.0.1:" + std::to_string(quiet.port()) + "/?tls_mode=require&connect_timeout=1";
+  std::string message;
+  const auto began = std::chrono::steady_clock::now();
+  const std::string failed = failure_of([&uri, &message] {
+    try {
+      static_cast<void>(turborel::settings::from_uri(uri).connect());
+    } catch (const turborel::error& e) {
+      message = e.message();
+      throw;
+    }
+  });
+  const auto waited = std::chrono::steady_clock::now() - began;
+  CHECK(failed == "-919 08006");
+  CHECK(message.find("timed out") != std::string::npos);
+  CHECK(message.find("offers no TLS") == std::string::npos);
+  CHECK(waited < 5s);
 }
 
 #endif

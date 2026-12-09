@@ -354,7 +354,8 @@ Every failure is thrown as `turborel::error` ([Errors](30-errors.md)).
 A secret mechanism over plain TCP fails with SQLCODE -919, SQLSTATE
 28000, before anything is sent; a server that cannot be reached, a reply
 that is malformed or longer than taken, or a wait that runs out loses
-the connection, -919, 08006; a login the server refuses gives the
+the connection, -919, 08006, a TLS handshake the server never answers
+told as timed out, not as a server without TLS; a login the server refuses gives the
 server's failure, of class 28 or 08, and ends the connection: a database
 it does not serve 08004, a role not granted 0P000. A refusal sent before
 Hello is read and given though Hello was not written. SQLSTATE 08T01,
