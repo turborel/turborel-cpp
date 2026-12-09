@@ -97,6 +97,7 @@ TEST_CASE("a wait a signal interrupts keeps what is left of its timeout") {
 /// SQLCODE -919, SQLSTATE 08006, told as a handshake timed out, not as a
 /// server that offers no TLS, which would have the program turn TLS off.
 TEST_CASE("a TLS handshake no server answers times out as such") {
+  TLS_OR_SKIP();
   if (!test::sockets::available()) {
     SKIP("no sockets for a server of the test's own on this platform");
   }
