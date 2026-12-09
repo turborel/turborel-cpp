@@ -436,10 +436,17 @@ another thread.
 namespace turborel {
 inline constexpr std::chrono::seconds cancel_within{10};
 
+class cancellable_call {
+public:
+  explicit cancellable_call(connection& conn);
+  std::uint64_t ticket() const noexcept;
+};
+
 class canceller {
 public:
   void cancel();
   void cancel(std::chrono::milliseconds within);
+  void cancel_call(std::uint64_t ticket);
 };
 }
 ```
@@ -452,12 +459,23 @@ its Ready gave, cleared from memory as the canceller is destroyed.
 connection of its own, which the server closes with no reply; it gives
 up after `cancel_within`, or the time given. The statement the
 connection is running fails with SQLCODE -920, SQLSTATE TB920, and the
-connection goes on.
+connection goes on. While a Cancel is in flight the connection sends no
+request, so the Cancel reaches the statement running as it was sent, or
+none if that one has ended, never the next, even of a pool's next
+caller; a second cancel made meanwhile sends nothing.
+
+`cancellable_call` marks a call the program makes on a connection, on
+its thread, from its making to its end, and `ticket` names it.
+`cancel_call(ticket)` cancels that call while it runs, and sends nothing
+once it has ended, so a cancel armed for one call, as by a timer that
+fires late, never stops another statement. A call must end before its
+connection does.
 
 ### ERRORS
 
 A canceller of a connection over a stream the program opened cannot be
-made, having no target, SQLCODE -910, SQLSTATE TB910. A cancel whose
+made, having no target, SQLCODE -910, SQLSTATE TB910, as is a
+`cancel_call` of the ticket 0. A cancel whose
 server cannot be reached fails with -919, 08006; the connection it would
 cancel is kept.
 

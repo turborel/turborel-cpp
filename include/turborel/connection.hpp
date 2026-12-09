@@ -423,9 +423,39 @@ private:
   std::unique_ptr<state> state_;
 };
 
+/// A call the program makes on a connection, marked from its making to
+/// its end on the connection's thread, so a canceller cancels it alone by
+/// its ticket: once it has ended, a cancel of the ticket sends nothing, as
+/// a timer armed for it may fire late [CLIENT Running statements]. It must
+/// end before its connection does.
+class TURBOREL_CPP_EXPORT cancellable_call {
+public:
+  /// Marks a call on `conn`.
+  /// @param conn The connection.
+  /// @throws std::bad_alloc If memory cannot be had.
+  explicit cancellable_call(connection& conn);
+  cancellable_call(const cancellable_call&) = delete;
+  cancellable_call(cancellable_call&&) = delete;
+  cancellable_call& operator=(const cancellable_call&) = delete;
+  cancellable_call& operator=(cancellable_call&&) = delete;
+  /// Marks the call ended: a cancel of its ticket sends nothing after.
+  ~cancellable_call();
+
+  /// The call's ticket, which canceller::cancel_call takes, never 0.
+  /// @return It.
+  [[nodiscard]] std::uint64_t ticket() const noexcept { return ticket_; }
+
+private:
+  trl_conn* conn_;
+  std::uint64_t ticket_{};
+};
+
 /// What cancels a connection's statement from another thread, by the key
 /// its Ready gave, over a connection of its own [CLIENT Running
-/// statements] [PROTOCOL Cancel 'Z'].
+/// statements] [PROTOCOL Cancel 'Z']. While a Cancel is in flight the
+/// connection sends no request, so it reaches the statement running as it
+/// was sent, or none if that has ended, never the next; a second cancel
+/// made meanwhile sends nothing.
 class TURBOREL_CPP_EXPORT canceller {
 public:
   /// A canceller turborel-c made, which it owns and frees, its key cleared.
@@ -436,6 +466,14 @@ public:
   /// seconds; the statement fails with SQLCODE -920, SQLSTATE TB920.
   /// @throws turborel::error If the server cannot be reached.
   void cancel();
+
+  /// Cancels the call of `ticket` while it runs, as cancel() does, and
+  /// sends nothing once it has ended, so a cancel armed for one call, as by
+  /// a timer, never stops another statement.
+  /// @param ticket The call's ticket, cancellable_call::ticket.
+  /// @throws turborel::error If the server cannot be reached; of a ticket
+  ///   of 0 (-910).
+  void cancel_call(std::uint64_t ticket);
 
   /// Cancels as cancel() does, giving up after `within`.
   /// @param within How long, zero for no limit.

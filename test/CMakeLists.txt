@@ -27,6 +27,7 @@ add_executable(
   signin.cpp
   ranges.cpp
   released.cpp
+  cancel.cpp
   scroll.cpp
   timeouts.cpp
   faults.cpp

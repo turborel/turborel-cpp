@@ -287,6 +287,16 @@ canceller::canceller(trl_canceller* made) noexcept : canceller_{made} {}
 
 void canceller::cancel() { detail::check(trl_cancel(canceller_.get()), trl_canceller_failure(canceller_.get())); }
 
+void canceller::cancel_call(std::uint64_t ticket) {
+  detail::check(trl_cancel_call(canceller_.get(), ticket), trl_canceller_failure(canceller_.get()));
+}
+
+cancellable_call::cancellable_call(connection& conn) : conn_{conn.get()} {
+  detail::check_on(conn, trl_conn_call_begin(conn_, &ticket_));
+}
+
+cancellable_call::~cancellable_call() { trl_conn_call_end(conn_, ticket_); }
+
 void canceller::cancel(std::chrono::milliseconds within) {
   detail::check(trl_cancel_within(canceller_.get(), milliseconds(within)), trl_canceller_failure(canceller_.get()));
 }
